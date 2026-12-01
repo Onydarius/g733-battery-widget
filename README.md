@@ -3,6 +3,16 @@
 App de bandeja del sistema (Windows) para ver la batería y el estado del headset **Logitech G733**.
 Habla directamente con el receptor LIGHTSPEED vía HID++ 2.0. Si G HUB está abierto, **solo escucha** las lecturas de batería que G HUB ya pide (cada ~60 s) y no envía nada; si G HUB no está, pregunta ella misma cada 90 s.
 
+> **English:** Windows tray app and floating widget that shows the battery level of the **Logitech G733** wireless headset.
+> It talks HID++ 2.0 to the LIGHTSPEED receiver and plays nice with G HUB (it only listens to the battery replies G HUB
+> already requests, and queries on its own only when G HUB is not running). Features: smoothed % and time remaining,
+> estimated % while charging, always-on-top widget for gaming (with "show only while gaming" and a global hotkey),
+> configurable low-battery alerts with sound, and a history window with discharge-rate trends.
+> The UI is in Spanish. Install: `python -m pip install -r requirements.txt`, then `pythonw g733_tray.py`.
+
+> **Proyecto no oficial**, sin relación con Logitech. Logitech, G733, LIGHTSPEED y G HUB son marcas de Logitech.
+> *Unofficial project, not affiliated with or endorsed by Logitech.*
+
 ## Instalación
 
 ### Opción A: .exe
@@ -81,7 +91,7 @@ Archivos de datos: `settings.json`, `history.csv`, `calibration.json` (ubicació
 
 ## Cómo funciona
 1. Busca el receptor (VID `046D`, PID `0AB5`/`0AFE`), interfaz HID con usage page `FF43`.
-2. Pide a la feature raíz (`0x0000`) el índice de la feature **Battery Voltage `0x1F20`**.
+2. Usa la feature **Battery Voltage `0x1F20`** (índice 8 en este headset). No consulta la feature raíz ni otras, para no interferir con G HUB.
 3. Llama `getBatteryInfo`: bytes 4-5 = voltaje en mV, byte 6 = flags (`0x01` descargando, `0x03` cargando).
 4. Convierte voltaje → % con una curva aproximada (`VOLTAGE_CURVE` en `g733.py`).
 
@@ -111,6 +121,9 @@ Lo que lo resolvió (no era el cable), según
 4. Volver a abrir G HUB.
 
 ## Limitaciones
-- El headset solo reporta **voltaje**, el % es una estimación. Mientras carga se muestra el último nivel conocido antes de conectar.
+- El headset solo reporta **voltaje**, el % es una estimación. Mientras carga, el % es aproximado (nivel al conectar + tiempo × ritmo de carga).
 - Justo después de desconectar el cable el voltaje tarda unos minutos en asentarse: el % puede salir algo alto al principio.
 - Si el % no coincide con G HUB, ajusta `VOLTAGE_CURVE`.
+
+## Licencia
+[MIT](LICENSE). Dependencias: `hidapi` (BSD), `pystray` (LGPLv3), `Pillow` (HPND).
