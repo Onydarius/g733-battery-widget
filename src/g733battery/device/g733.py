@@ -316,8 +316,16 @@ def main() -> None:
     except Exception:
         pass
     s = read_once()
+    try:    # volumen y micrófono de Windows (device/audio.py)
+        from g733battery.device import audio
+        a = audio.read_once()
+    except OSError:
+        a = None
     if "--json" in sys.argv:
-        print(json.dumps(asdict(s) | {"percent": s.percent, "state": s.state_text}, ensure_ascii=False))
+        extra = {"percent": s.percent, "state": s.state_text}
+        if a is not None:
+            extra |= {"volume": a.volume, "speaker_muted": a.speaker_muted, "mic_muted": a.mic_muted}
+        print(json.dumps(asdict(s) | extra, ensure_ascii=False))
     else:
         print(f"Estado:   {s.state_text}")
         if s.headset_on:
@@ -326,6 +334,10 @@ def main() -> None:
         g = read_ghub_battery()
         if g:
             print(f"G HUB:    {g[1]}% a {g[0] / 1000:.3f} V  ({g[2].astimezone():%H:%M:%S})")
+        if a is not None and (a.volume is not None or a.mic_muted is not None):
+            vol = "—" if a.volume is None else ("silenciado" if a.speaker_muted else f"{a.volume} %")
+            mic = "—" if a.mic_muted is None else ("silenciado" if a.mic_muted else "abierto")
+            print(f"Audio:    volumen {vol} (Windows), micrófono {mic}")
 
 
 if __name__ == "__main__":
