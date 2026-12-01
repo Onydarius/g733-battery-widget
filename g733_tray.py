@@ -23,6 +23,7 @@ import threading
 import time
 import tkinter as tk
 import winreg
+import winsound
 from datetime import datetime
 from pathlib import Path
 
@@ -32,12 +33,13 @@ from PIL import Image, ImageDraw, ImageFont
 import g733
 from estimator import BatteryEstimator, ChargeEstimator, format_remaining, plausible_charge_percent
 from g733 import Monitor, Status, read_ghub_battery
+from alerts import AlertConfig, LowBatteryAlerts
+from alerts_window import AlertsWindow
 from history_window import HistoryWindow
 from winutil import GlobalHotkey, format_hotkey, toplevel_hwnd
 from paths import APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, SETTINGS_FILE
 from widget import BatteryWidget
 
-LOW_THRESHOLDS = (20, 10)
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 GHUB_MATCH_MV = 10          # tolerancia para aceptar el % de G HUB como de esta lectura
 GHUB_MAX_AGE_S = 300
@@ -123,7 +125,9 @@ class TrayApp:
         self.settings = load_settings()
         load_calibration()
         self.status: Status | None = None
-        self._notified_low: set[int] = set()
+        self.alerts_cfg = AlertConfig.from_dict(self.settings.get("alerts"))
+        self.low_alerts = LowBatteryAlerts(self.alerts_cfg)
+        self._alerts_win: AlertsWindow | None = None
         self._charge_started: float | None = None
         self._last_charging: float | None = None
         self.estimator = BatteryEstimator(self.settings.get("discharge_rate"), on_learn=self._save_rate)
@@ -163,6 +167,7 @@ class TrayApp:
             item("Ver historial", lambda: self._ui(self._show_history)),
             item("Actualizar ahora", lambda: self.monitor.refresh.set()),
             item("Notificaciones", self._toggle("notifications"), checked=lambda _: self.settings["notifications"]),
+            item("Alertas…", lambda: self._ui(self._show_alerts)),
             item("Guardar historial", self._toggle("history"), checked=lambda _: self.settings["history"]),
             # solo en el .exe: con el Python de Store el registro se redirige en secreto
             item("Iniciar con Windows", lambda: set_startup(not startup_enabled()),
@@ -231,9 +236,24 @@ class TrayApp:
 
     def _own_windows(self) -> list[int]:
         """HWND de nuestras ventanas (no cuentan como "juego a pantalla completa")."""
-        if self._history_win is not None and self._history_win.alive():
-            return [toplevel_hwnd(self._history_win.win.winfo_id())]
-        return []
+        return [toplevel_hwnd(w.win.winfo_id()) for w in (self._history_win, self._alerts_win)
+                if w is not None and w.alive()]
+
+    def _show_alerts(self) -> None:
+        if self._alerts_win is not None and self._alerts_win.alive():
+            self._alerts_win.show()
+            return
+        self._alerts_win = AlertsWindow(self.root, self.alerts_cfg, on_save=self._save_alerts,
+                                        on_test=lambda cfg: self._alarm("Prueba: así se verá el aviso de "
+                                                                        "batería baja", cfg))
+
+    def _save_alerts(self, cfg: AlertConfig) -> None:
+        self.alerts_cfg = cfg
+        self.low_alerts.cfg = cfg
+        self.settings["alerts"] = cfg.to_dict()
+        save_settings(self.settings)
+        if self.status is not None:
+            self._refresh_ui(self.status)        # borde rojo según los nuevos umbrales
 
     def _show_history(self) -> None:
         """Abre (o trae al frente) la ventana de historial. Solo desde el hilo de Tk."""
@@ -280,36 +300,51 @@ class TrayApp:
                 s.voltage_mv or "", f"0x{s.raw_status:02x}",
             ])
 
+    def _event(self, msg: str) -> None:
+        """Avisos de eventos (encendido, cargador...): se pueden desactivar en Alertas."""
+        if self.alerts_cfg.events:
+            self._notify(msg)
+
+    def _alarm(self, msg: str, cfg: AlertConfig | None = None) -> None:
+        """Aviso de batería baja: notificación + sonido + parpadeo del widget, según la configuración.
+        Windows oculta las notificaciones durante los juegos a pantalla completa; el sonido y el
+        widget sí se ven/oyen."""
+        cfg = cfg or self.alerts_cfg
+        self._notify(msg)
+        if cfg.sound:
+            try:
+                winsound.PlaySound("SystemExclamation", winsound.SND_ALIAS | winsound.SND_ASYNC)
+            except RuntimeError:
+                pass
+        if cfg.highlight:
+            self.widget.flash()
+
     def _transitions(self, old: Status | None, new: Status) -> None:
         if old is not None:
             if old.headset_on and not new.headset_on:
-                self._notify("Headset apagado o fuera de alcance")
+                self._event("Headset apagado o fuera de alcance")
             elif not old.headset_on and new.headset_on:
                 msg = f"{new.percent}%" if new.percent is not None else "cargando"
-                self._notify(f"Headset conectado — {msg}")
+                self._event(f"Headset conectado — {msg}")
             elif old.headset_on and new.headset_on:
                 if not old.charging and new.charging:
                     self._charge_started = new.timestamp
-                    self._notify("Cargando")
+                    self._event("Cargando")
                 elif not old.full and new.full:
-                    self._notify("Carga completa")
+                    self._event("Carga completa")
                 elif old.charging and not new.charging:
                     secs = new.timestamp - self._charge_started if self._charge_started else None
                     self._charge_started = None
                     if secs is not None and secs < CHARGE_GLITCH_S:
-                        self._notify(f"La carga se detuvo a los {secs:.0f} s. Prueba a reiniciar el headset "
-                                     "y el receptor, y borrar la configuración de G HUB (ver README).")
+                        self._event(f"La carga se detuvo a los {secs:.0f} s. Prueba a reiniciar el headset "
+                                    "y el receptor, y borrar la configuración de G HUB (ver README).")
                     else:
-                        self._notify(f"Desconectado del cargador — {new.percent}%")
+                        self._event(f"Desconectado del cargador — {new.percent}%")
 
-        if new.headset_on and new.percent is not None and not new.charging:
-            for t in LOW_THRESHOLDS:
-                if new.percent <= t and t not in self._notified_low:
-                    self._notified_low.add(t)
-                    self._notify(f"Batería baja: {new.percent}%")
-                    break
-        elif new.charging:
-            self._notified_low.clear()
+        if new.headset_on:
+            msg = self.low_alerts.check(new.percent, new.charging or new.full, new.timestamp)
+            if msg:
+                self._alarm(msg)
 
     @staticmethod
     def _key(s: Status | None):
@@ -418,6 +453,8 @@ class TrayApp:
         if s.percent is not None and s.percent != self.settings.get("last_percent"):
             self.settings["last_percent"] = s.percent
             save_settings(self.settings)
+        self.widget.set_low(self.alerts_cfg.highlight and s.headset_on and not s.charging
+                            and self.low_alerts.low(s.percent))
         self.widget.update(s)
         self.icon.icon = make_icon(s)
         self.icon.title = self._tooltip(s)

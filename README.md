@@ -66,7 +66,16 @@ Estado, batería, voltaje y hora de la última lectura · Actualizar ahora (o do
 Notificaciones · Guardar historial · Abrir carpeta de datos · Salir.
 
 
-Notificaciones: batería baja (20 % y 10 %), headset encendido/apagado, inicio de carga y carga completa.
+### Alertas
+*Alertas…* en el menú del icono:
+- **Umbrales** de batería baja (por defecto 20 % y 10 %); cada uno avisa una vez por descarga.
+- **Repetir** cada N minutos por debajo de un % (por defecto cada 10 min por debajo del 10 %).
+- **Sonido** del sistema con cada aviso de batería baja. Windows oculta las notificaciones mientras juegas a
+  pantalla completa (*No molestar*), pero el sonido se oye igual.
+- **Resaltar el widget**: borde rojo mientras estés por debajo del umbral más bajo y parpadeo de 10 s con cada aviso
+  (si "solo al jugar" lo tiene oculto, el aviso lo muestra mientras parpadea).
+- **Otros avisos**: headset encendido/apagado, cargador conectado, carga completa o cortada.
+- *Probar aviso* para oír/ver cómo queda. La notificación de Windows se activa o desactiva con *Notificaciones* en el menú.
 
 Archivos de datos: `settings.json`, `history.csv`, `calibration.json` (ubicación según la opción de instalación).
 

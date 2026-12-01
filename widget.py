@@ -10,6 +10,7 @@ Pensado para dejarlo en un segundo monitor mientras juegas a pantalla completa.
 from __future__ import annotations
 
 import ctypes
+import time
 import tkinter as tk
 from datetime import datetime
 from typing import Callable, Optional
@@ -20,6 +21,7 @@ from g733 import Status
 
 DEVICE_NAME = "G733"
 HIDE_AFTER_S = 3        # en "solo al jugar": segundos sin pantalla completa antes de ocultar
+FLASH_S = 10            # duración del parpadeo rojo de una alerta
 
 BG = "#1e1f22"
 FG = "#f2f3f5"
@@ -70,6 +72,10 @@ class BatteryWidget:
         self._game = False
         self._no_game_ticks = 0
         self._ticks = 0
+        self._low = False               # batería bajo el umbral más bajo: borde rojo fijo
+        self._flash_on = False
+        self._flash_steps = 0
+        self._force_until = 0.0
         self.status: Optional[Status] = None
         w = settings.setdefault("widget", {})
         w.setdefault("visible", True)
@@ -219,7 +225,8 @@ class BatteryWidget:
         self.set_visible(not self.cfg["visible"])
 
     def _apply_visibility(self) -> None:
-        want = self.cfg["visible"] and (not self.cfg["auto"] or self._game)
+        forced = time.monotonic() < self._force_until          # una alerta lo está mostrando
+        want = self.cfg["visible"] and (not self.cfg["auto"] or self._game or forced)
         if want and not self._shown:
             self.root.deiconify()
             self.root.attributes("-topmost", self.cfg["topmost"])
@@ -292,11 +299,42 @@ class BatteryWidget:
                       fill=MUTED, font=("Segoe UI", int(9 * k)))
 
     def redraw(self) -> None:
-        c, k, s = self.canvas, self.scale, self.status
-        c.delete("all")
+        self.canvas.delete("all")
         if self.cfg["compact"]:
             self._draw_compact()
-            return
+        else:
+            self._draw_full()
+        if self._low or self._flash_on:
+            # borde rojo: fijo mientras la batería está bajo el umbral, más grueso al parpadear
+            wd = max(2, round((4 if self._flash_on else 2) * self.scale))
+            self.canvas.create_rectangle(wd / 2, wd / 2, self.w - wd / 2, self.h - wd / 2,
+                                         outline=RED, width=wd)
+
+    # --- alertas
+    def set_low(self, low: bool) -> None:
+        if low != self._low:
+            self._low = low
+            self.redraw()
+
+    def flash(self, seconds: float = FLASH_S) -> None:
+        """Parpadeo en rojo. Si "solo al jugar" lo tiene oculto, lo muestra mientras parpadea."""
+        self._force_until = time.monotonic() + seconds
+        self._apply_visibility()
+        if self._flash_steps <= 0:
+            self._flash_steps = int(seconds / 0.4)
+            self._flash_step()
+        else:
+            self._flash_steps = int(seconds / 0.4)
+
+    def _flash_step(self) -> None:
+        self._flash_steps -= 1
+        self._flash_on = self._flash_steps > 0 and not self._flash_on
+        self.redraw()
+        if self._flash_steps > 0:
+            self.root.after(400, self._flash_step)
+
+    def _draw_full(self) -> None:
+        c, k, s = self.canvas, self.scale, self.status
         color = level_color(s)
         pad = 14 * k
 
