@@ -149,16 +149,23 @@ class ChargeEstimator:
     """% aproximado mientras carga: nivel al conectar + tiempo × ritmo de carga aprendido.
 
     Ni el headset (da el voltaje del cargador) ni G HUB (guarda un 86 % fijo con 8 V)
-    dicen el nivel real durante la carga. El ritmo se aprende de cada carga: nivel al
-    conectar, duración y nivel medido al desconectar (cuando el voltaje ya se asentó).
+    dicen el nivel real durante la carga. Como toda batería de litio, carga rápido hasta
+    ~80 % (`KNEE`) y luego va frenando, así que hay dos ritmos: `rate` hasta `KNEE` y
+    `tail_rate` por encima. Se aprenden de cada carga: nivel al conectar, duración y
+    nivel medido al desconectar (cuando el voltaje ya se asentó) o, si llega a lleno,
+    el momento en que el headset avisa (flags 0x07).
     """
     DEFAULT_RATE = 40.0          # %/h; medido el 2026-12-01: 32 % -> ~54 % en ~30 min
-    MIN_LEARN_S = 10 * 60        # cargas más cortas no enseñan nada fiable
+    DEFAULT_TAIL_RATE = 11.0     # %/h; medido el 2026-12-01: 82 % -> lleno en 100 min
+    KNEE = 80                    # % a partir del cual la carga va más lenta
+    MIN_LEARN_S = 10 * 60        # cargas (o tramos) más cortos no enseñan nada fiable
     MAX_SHOWN = 99               # 100 solo cuando el headset lo diga
-    RATE_MIN, RATE_MAX = 5.0, 150.0
+    RATE_MIN, RATE_MAX = 3.0, 150.0
 
-    def __init__(self, rate: Optional[float] = None, on_learn: Optional[Callable[[float], None]] = None) -> None:
+    def __init__(self, rate: Optional[float] = None, tail_rate: Optional[float] = None,
+                 on_learn: Optional[Callable[[float, float], None]] = None) -> None:
         self.rate = rate or self.DEFAULT_RATE
+        self.tail_rate = tail_rate or self.DEFAULT_TAIL_RATE
         self.on_learn = on_learn
         self._t0: Optional[float] = None
         self._level0: Optional[int] = None
@@ -187,12 +194,28 @@ class ChargeEstimator:
     def estimate(self, t: float) -> Optional[int]:
         if self._t0 is None or self._level0 is None:
             return None
-        return min(self.MAX_SHOWN, round(self._level0 + self.rate * (t - self._t0) / 3600))
+        return min(self.MAX_SHOWN, round(self._level_after(self._level0, (t - self._t0) / 3600)))
+
+    def _level_after(self, level0: float, hours: float) -> float:
+        """Nivel tras `hours` cargando desde `level0`: tramo rápido hasta KNEE y lento después."""
+        if level0 < self.KNEE:
+            to_knee = (self.KNEE - level0) / self.rate
+            if hours <= to_knee:
+                return level0 + self.rate * hours
+            level0, hours = self.KNEE, hours - to_knee
+        return level0 + self.tail_rate * hours
 
     def stop(self, t: float) -> None:
         if self._t0 is not None and self._level0 is not None and t - self._t0 >= self.MIN_LEARN_S:
             self._pending = ((t - self._t0) / 3600, self._level0)
         self._t0 = self._level0 = None
+
+    def full(self, t: float) -> None:
+        """El headset dice que ya está lleno: sabemos exactamente cuánto tardó en llegar a 100."""
+        if self._t0 is not None and self._level0 is not None:
+            self._learn_from(self._level0, 100, (t - self._t0) / 3600)
+        self._t0 = self._level0 = None
+        self._pending = None
 
     def learn(self, level_after: int) -> None:
         """Llamar con el primer nivel fiable tras desconectar (ya suavizado y asentado)."""
@@ -200,13 +223,31 @@ class ChargeEstimator:
             return
         hours, level0 = self._pending
         self._pending = None
-        if level_after >= 98 or level_after <= level0:
-            return              # llegó a lleno (no sabemos cuándo) o dato raro: no aprender
-        measured = (level_after - level0) / hours
+        if level_after >= 98:
+            return              # llegó a lleno sin que el headset avisara: no sabemos cuándo
+        self._learn_from(level0, level_after, hours)
+
+    def _learn_from(self, level0: int, level1: int, hours: float) -> None:
+        """Ajustar el ritmo del tramo que cubre la carga de `level0` a `level1` en `hours`."""
+        if level1 <= level0 or hours * 3600 < self.MIN_LEARN_S:
+            return              # dato raro o carga demasiado corta
+        if level1 <= self.KNEE:                         # todo en el tramo rápido
+            self.rate = self._blend(self.rate, (level1 - level0) / hours)
+        elif level0 >= self.KNEE:                       # todo en el tramo lento
+            self.tail_rate = self._blend(self.tail_rate, (level1 - level0) / hours)
+        else:
+            # cruza KNEE: el tramo rápido se da por bueno y lo que sobra es el lento
+            tail_hours = hours - (self.KNEE - level0) / self.rate
+            if tail_hours * 3600 < self.MIN_LEARN_S:
+                return
+            self.tail_rate = self._blend(self.tail_rate, (level1 - self.KNEE) / tail_hours)
+        if self.on_learn:
+            self.on_learn(self.rate, self.tail_rate)
+
+    def _blend(self, old: float, measured: float) -> float:
         if self.RATE_MIN <= measured <= self.RATE_MAX:
-            self.rate = 0.5 * self.rate + 0.5 * measured
-            if self.on_learn:
-                self.on_learn(self.rate)
+            return 0.5 * old + 0.5 * measured
+        return old
 
     def cancel(self) -> None:
         """Headset apagado o receptor fuera: esta carga ya no sirve para aprender."""

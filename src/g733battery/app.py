@@ -141,7 +141,8 @@ class TrayApp:
                                     self._last_known, on_history=self._show_history,
                                     own_windows=self._own_windows)
         self._charge_pct: int | None = None
-        self.charge_est = ChargeEstimator(self.settings.get("charge_rate"), on_learn=self._save_charge_rate)
+        self.charge_est = ChargeEstimator(self.settings.get("charge_rate"), self.settings.get("charge_tail_rate"),
+                                          on_learn=self._save_charge_rate)
         cs = self.settings.get("charge_start")
         if cs and time.time() - cs[0] < CHARGE_RESUME_MAX_S:     # la app se reinició cargando
             self.charge_est.resume(cs[0], cs[1])
@@ -433,7 +434,10 @@ class TrayApp:
                 s.charge_estimated = s.charge_percent is not None
             return
         if ce.charging:
-            ce.stop(s.timestamp)
+            if s.full:
+                ce.full(s.timestamp)        # llegó a lleno: aprende cuánto tardó
+            else:
+                ce.stop(s.timestamp)
             self._save_charge_start()
         # aprender con el primer nivel fiable: ya suavizado y pasado el rato en que el
         # voltaje sigue alto por la carga (el mismo margen que se le da a G HUB)
@@ -446,8 +450,9 @@ class TrayApp:
         self.settings["charge_start"] = self.charge_est.started    # None = no está cargando
         save_settings(self.settings)
 
-    def _save_charge_rate(self, rate: float) -> None:
+    def _save_charge_rate(self, rate: float, tail_rate: float) -> None:
         self.settings["charge_rate"] = round(rate, 2)
+        self.settings["charge_tail_rate"] = round(tail_rate, 2)
         save_settings(self.settings)
 
     def _save_rate(self, rate: float) -> None:

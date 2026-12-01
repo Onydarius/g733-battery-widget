@@ -23,25 +23,54 @@ class ChargeEstimatorTests(unittest.TestCase):
         ce.start(0, None)
         self.assertIsNone(ce.estimate(H))
 
+    def test_slows_down_above_the_knee(self):
+        ce = ChargeEstimator(rate=40, tail_rate=10)
+        ce.start(0, 60)
+        self.assertEqual(ce.estimate(0.5 * H), 80)          # 20 puntos a 40 %/h
+        self.assertEqual(ce.estimate(1.5 * H), 90)          # y luego 10 %/h
+        ce.cancel()
+        ce.start(0, 85)                                     # ya conectado por encima
+        self.assertEqual(ce.estimate(1 * H), 95)
+
     def test_learns_rate_from_a_real_charge(self):
         learned = []
-        ce = ChargeEstimator(rate=40, on_learn=learned.append)
+        ce = ChargeEstimator(rate=40, tail_rate=10, on_learn=lambda r, t: learned.append((r, t)))
         ce.start(0, 30)
         ce.stop(1 * H)
         self.assertTrue(ce.waiting_to_learn)
-        ce.learn(90)                                        # 60 %/h medido
-        self.assertEqual(learned, [50.0])                   # media con el anterior
+        ce.learn(80)                                        # 50 %/h medido
+        self.assertEqual(learned, [(45.0, 10)])             # media con el anterior
         self.assertFalse(ce.waiting_to_learn)
 
-    def test_short_glitch_or_full_charge_does_not_teach(self):
-        ce = ChargeEstimator(rate=40)
+    def test_learns_tail_rate_when_headset_reports_full(self):
+        learned = []
+        ce = ChargeEstimator(rate=40, tail_rate=20, on_learn=lambda r, t: learned.append((r, t)))
+        ce.start(0, 82)
+        ce.full(100 * 60)                                   # 82 -> lleno en 100 min ≈ 10.8 %/h
+        self.assertFalse(ce.charging)
+        self.assertEqual(ce.rate, 40)
+        self.assertAlmostEqual(ce.tail_rate, (20 + 18 / (100 / 60)) / 2)
+        self.assertEqual(len(learned), 1)
+
+    def test_full_charge_crossing_the_knee_learns_the_tail(self):
+        ce = ChargeEstimator(rate=40, tail_rate=20)
+        ce.start(0, 40)                                     # 1 h hasta 80 % y 2 h más hasta lleno
+        ce.full(3 * H)
+        self.assertEqual(ce.rate, 40)
+        self.assertEqual(ce.tail_rate, 15)                  # medido 10 %/h, media con 20
+
+    def test_short_glitch_or_unknown_full_does_not_teach(self):
+        ce = ChargeEstimator(rate=40, tail_rate=10)
         ce.start(0, 32)
         ce.stop(3)                                          # corte de 3 s
         self.assertFalse(ce.waiting_to_learn)
         ce.start(10, 32)
         ce.stop(10 + 3 * H)
-        ce.learn(100)                                       # llegó a lleno: no sabemos cuándo
-        self.assertEqual(ce.rate, 40)
+        ce.learn(100)                                       # llegó a lleno sin aviso: no sabemos cuándo
+        self.assertEqual((ce.rate, ce.tail_rate), (40, 10))
+        ce.start(0, 70)
+        ce.full(5 * 60)                                     # "lleno" a los 5 min: no es creíble
+        self.assertEqual((ce.rate, ce.tail_rate), (40, 10))
 
     def test_resume_after_restart(self):
         ce = ChargeEstimator(rate=40)
