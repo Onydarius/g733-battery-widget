@@ -93,6 +93,8 @@ class BatteryWidget:
         self.own_windows = own_windows or (lambda: [])   # HWND propios: no cuentan como "juego"
         self._shown = False
         self._game = False
+        self._game_here = False         # ese juego está en el mismo monitor que el widget
+        self._exclusive_here = False    # ...y en pantalla completa exclusiva
         self._no_game_ticks = 0
         self._ticks = 0
         self._low = False               # batería bajo el umbral más bajo: borde rojo fijo
@@ -252,11 +254,14 @@ class BatteryWidget:
     def _apply_visibility(self) -> None:
         forced = time.monotonic() < self._force_until          # una alerta lo está mostrando
         want = self.cfg["visible"] and (not self.cfg["auto"] or self._game or forced)
+        # juego en pantalla completa exclusiva en este monitor: no se vería y ponerse encima
+        # lo minimiza. Ni siquiera una alerta lo muestra (el sonido sí suena).
+        want = want and not self._exclusive_here
         if want and not self._shown:
             self.root.deiconify()
             self.root.attributes("-topmost", self.cfg["topmost"])
             self.root.lift()
-            if self.cfg["topmost"]:
+            if self.cfg["topmost"] and not self._game_here:
                 winutil.force_topmost(self.hwnd)
         elif not want and self._shown:
             self.root.withdraw()
@@ -285,12 +290,16 @@ class BatteryWidget:
             fs = winutil.foreground_is_fullscreen([self.hwnd, *self.own_windows()])
             if fs is True:
                 self._game, self._no_game_ticks = True, 0
+                self._game_here = winutil.same_monitor(winutil.user32.GetForegroundWindow(), self.hwnd)
+                self._exclusive_here = self._game_here and winutil.exclusive_fullscreen_running()
             elif fs is False:
                 self._no_game_ticks += 1
                 if self._no_game_ticks >= HIDE_AFTER_S:     # evita parpadeos al hacer Alt+Tab
-                    self._game = False
+                    self._game = self._game_here = self._exclusive_here = False
             self._apply_visibility()
-            if self._shown and self.cfg["topmost"]:
+            # reafirmar "siempre encima" solo si el juego no está en este monitor: encima de
+            # un juego en su monitor se pelea con él por estar arriba
+            if self._shown and self.cfg["topmost"] and not self._game_here:
                 winutil.force_topmost(self.hwnd)
             self._ticks += 1
             if self._ticks % 15 == 0:                       # "hace X min"

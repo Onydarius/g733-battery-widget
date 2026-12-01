@@ -45,6 +45,27 @@ def force_topmost(hwnd: int) -> None:
     user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
 
 
+QUNS_RUNNING_D3D_FULL_SCREEN = 3
+
+
+def exclusive_fullscreen_running() -> bool:
+    """True si hay una app Direct3D en pantalla completa *exclusiva* (no "sin bordes").
+    En ese modo nada se puede dibujar encima en su monitor, y una ventana que se pone
+    encima la saca del modo exclusivo: muchos juegos se minimizan."""
+    state = ctypes.c_int(0)
+    try:
+        if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0:
+            return False
+    except (AttributeError, OSError):
+        return False
+    return state.value == QUNS_RUNNING_D3D_FULL_SCREEN
+
+
+def same_monitor(hwnd_a: int, hwnd_b: int) -> bool:
+    return (user32.MonitorFromWindow(hwnd_a, MONITOR_DEFAULTTONEAREST)
+            == user32.MonitorFromWindow(hwnd_b, MONITOR_DEFAULTTONEAREST))
+
+
 def foreground_is_fullscreen(exclude: Iterable[int] = ()) -> Optional[bool]:
     """True si la ventana activa cubre por completo su monitor (juego, vídeo a pantalla completa...).
     None si la ventana activa es una de `exclude` (p. ej. el propio widget): "no cambies nada"."""
