@@ -84,13 +84,17 @@ class BatteryWidget:
 
     def __init__(self, root: tk.Tk, settings: dict, save: Callable[[], None],
                  last_known: Callable[[], str], on_history: Optional[Callable[[], None]] = None,
-                 own_windows: Optional[Callable[[], list[int]]] = None) -> None:
+                 own_windows: Optional[Callable[[], list[int]]] = None,
+                 on_exclusive_end: Optional[Callable[[], None]] = None) -> None:
         self.root = root
         self.settings = settings
         self.save = save
         self.last_known = last_known
         self.on_history = on_history
         self.own_windows = own_windows or (lambda: [])   # HWND propios: no cuentan como "juego"
+        # al terminar un juego en pantalla completa exclusiva que tuvo oculto el widget
+        # (durante el juego Windows no muestra notificaciones)
+        self.on_exclusive_end = on_exclusive_end
         self._shown = False
         self._game = False
         self._game_here = False         # ese juego está en el mismo monitor que el widget
@@ -296,6 +300,7 @@ class BatteryWidget:
     def _tick(self) -> None:
         """Cada segundo: detectar juego a pantalla completa y reafirmar "siempre encima"."""
         try:
+            was_hidden_by_game = self._exclusive_here and self.cfg["visible"]
             fs = winutil.foreground_is_fullscreen([self.hwnd, *self.own_windows()])
             if fs is True:
                 self._game, self._no_game_ticks = True, 0
@@ -305,6 +310,8 @@ class BatteryWidget:
                 self._no_game_ticks += 1
                 if self._no_game_ticks >= HIDE_AFTER_S:     # evita parpadeos al hacer Alt+Tab
                     self._game = self._game_here = self._exclusive_here = False
+            if was_hidden_by_game and not self._exclusive_here and self.on_exclusive_end:
+                self.on_exclusive_end()
             self._apply_visibility()
             # reafirmar "siempre encima" solo si el juego no está en este monitor: encima de
             # un juego en su monitor se pelea con él por estar arriba

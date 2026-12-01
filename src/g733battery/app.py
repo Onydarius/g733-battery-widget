@@ -147,7 +147,7 @@ class TrayApp:
         self._history_win: HistoryWindow | None = None    # antes del widget: su _tick lo consulta
         self.widget = BatteryWidget(self.root, self.settings, lambda: save_settings(self.settings),
                                     self._last_known, on_history=self._show_history,
-                                    own_windows=self._own_windows)
+                                    own_windows=self._own_windows, on_exclusive_end=self._exclusive_tip)
         self._charge_pct: int | None = None
         self.charge_est = ChargeEstimator(self.settings.get("charge_rate"), self.settings.get("charge_tail_rate"),
                                           on_learn=self._save_charge_rate)
@@ -497,6 +497,15 @@ class TrayApp:
         self.icon.icon = make_icon(s)
         self.icon.title = self._tooltip(s)
         self.icon.update_menu()
+
+    def _exclusive_tip(self) -> None:
+        """Una sola vez: explicar por qué el widget desapareció durante el juego."""
+        if self.settings.get("exclusive_tip_shown") or not self.settings["notifications"]:
+            return
+        self.settings["exclusive_tip_shown"] = True
+        save_settings(self.settings)
+        self._notify("El widget se ocultó durante el juego: en pantalla completa exclusiva Windows no deja "
+                     "mostrar nada encima en ese monitor. Muévelo a otro monitor para verlo mientras juegas.")
 
     def _on_audio(self, a: AudioState) -> None:
         self.audio = a
