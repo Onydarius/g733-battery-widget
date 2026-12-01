@@ -37,7 +37,7 @@ from g733battery.core.alerts import AlertConfig, LowBatteryAlerts
 from g733battery.ui.alerts_window import AlertsWindow
 from g733battery.ui.history_window import HistoryWindow
 from g733battery.ui.winutil import GlobalHotkey, format_hotkey, toplevel_hwnd
-from g733battery.paths import APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, SETTINGS_FILE
+from g733battery.paths import APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, PACKAGED, SETTINGS_FILE
 from g733battery.ui.widget import BatteryWidget
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -171,7 +171,11 @@ class TrayApp:
             item("Guardar historial", self._toggle("history"), checked=lambda _: self.settings["history"]),
             # solo en el .exe: con el Python de Store el registro se redirige en secreto
             item("Iniciar con Windows", lambda: set_startup(not startup_enabled()),
-                 checked=lambda _: startup_enabled(), visible=FROZEN),
+                 checked=lambda _: startup_enabled(), visible=FROZEN and not PACKAGED),
+            # versión de Store: el inicio es una StartupTask del manifiesto; se activa/desactiva
+            # en Configuración (no hay API Win32 para cambiarla sin WinRT)
+            item("Iniciar con Windows…", lambda: os.startfile("ms-settings:startupapps"),
+                 visible=PACKAGED),
             item("Abrir carpeta de datos", self._open_data),
             pystray.Menu.SEPARATOR,
             item("Salir", self._quit),

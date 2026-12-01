@@ -1,0 +1,9 @@
+{
+  "_comment": "Identidad del paquete: copiar de Partner Center > la app > Identidad del producto. Mientras sean PENDIENTE el .msix sirve para probar, no para subirlo.",
+  "name": "Onydarius.BatteryWidgetforG733",
+  "publisher": "CN=4596B22D-2A03-40F4-87C8-31EBB3CB7947",
+  "publisher_display_name": "Onydarius",
+  "display_name": "Battery Widget for G733",
+  "description": "Batería y estado del headset Logitech G733 en la bandeja de Windows y en un widget flotante.",
+  "language": "es"
+}

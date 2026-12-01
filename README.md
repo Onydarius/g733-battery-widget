@@ -32,6 +32,7 @@ python scripts/build.py
 Genera `dist\G733Battery.exe` (un solo archivo, ~19 MB, no necesita Python instalado). Cópialo donde quieras y ábrelo.
 - *Iniciar con Windows* está en el menú del icono.
 - Datos en `%LOCALAPPDATA%\G733Battery\`.
+- Paquete para Microsoft Store: `python scripts/build.py --msix` (ver [docs/store.md](docs/store.md)).
 - Windows esconde los iconos nuevos de la bandeja: arrástralo desde la flecha **^** a la barra si lo quieres siempre visible.
 
 ### Opción B: como script (recomendada con Smart App Control activado)
@@ -145,7 +146,8 @@ src/g733battery/
     history.py     análisis de history.csv
   ui/              Tk y Win32
     widget.py  alerts_window.py  history_window.py  winutil.py
-scripts/           iniciar.bat, instalar_inicio.bat, quitar_inicio.bat, build.py
+scripts/           iniciar.bat, instalar_inicio.bat, quitar_inicio.bat, build.py (.exe / --msix)
+packaging/         AppxManifest.xml y store.json (identidad de la Store) para el .msix
 tests/
 data/              datos en modo script (ignorado por git)
 ```
