@@ -35,6 +35,7 @@ class BatteryEstimator:
     REG_WINDOW_S = 3 * 3600       # solo las últimas 3 h del tramo
     LEARN_SPAN_S = 30 * 60        # tramo mínimo para actualizar el ritmo aprendido
     RATE_MIN, RATE_MAX = 0.5, 40.0  # %/h plausibles
+    DEFAULT_RATE = 5.0            # %/h (~20 h) hasta aprender el real; Logitech: hasta 29 h sin luces
 
     def __init__(self, learned_rate: Optional[float] = None,
                  on_learn: Optional[Callable[[float], None]] = None) -> None:
@@ -92,13 +93,17 @@ class BatteryEstimator:
 
     def rate(self) -> Optional[float]:
         """Ritmo de descarga en %/h (o None si aún no se sabe)."""
+        base = self.learned_rate or self.DEFAULT_RATE
         reg, span = self._regression()
         if reg is None:
-            return self.learned_rate
-        if self.learned_rate is None:
-            return reg
+            return base
         w = min(1.0, span / self.FULL_WEIGHT_SPAN_S)
-        return w * reg + (1 - w) * self.learned_rate
+        return w * reg + (1 - w) * base
+
+    @property
+    def using_default(self) -> bool:
+        """True si el ritmo es el inicial (nada aprendido ni medido aún)."""
+        return self.learned_rate is None and self._regression()[0] is None
 
     def close(self) -> None:
         """Llamar al salir: guarda el ritmo del tramo actual si es suficiente."""

@@ -277,7 +277,7 @@ class BatteryWidget:
             left = format_remaining(s.full_in_s)
             return big, f"{DEVICE_NAME} · lleno en {left}" if left else f"{DEVICE_NAME} · Cargando"
         left = format_remaining(s.remaining_s)
-        return f"{s.percent}%", f"{DEVICE_NAME} · {left}" if left else DEVICE_NAME
+        return f"{s.percent}%", f"{DEVICE_NAME} · {left or 'calculando'}"
 
     def _draw_compact(self) -> None:
         c, k, s = self.canvas, self.scale, self.status

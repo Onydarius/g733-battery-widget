@@ -217,7 +217,8 @@ class TrayApp:
         rate = self.estimator.rate()
         if s.remaining_s is None or rate is None:
             return "Tiempo restante: calculando (≈20 min de uso)"
-        return f"Tiempo restante: {format_remaining(s.remaining_s)}  ({rate:.1f} %/h)"
+        note = ", inicial: aún midiendo" if self.estimator.using_default else ""
+        return f"Tiempo restante: {format_remaining(s.remaining_s)}  ({rate:.1f} %/h{note})"
 
     def _line_updated(self) -> str:
         if not self.status:

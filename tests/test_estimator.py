@@ -87,10 +87,11 @@ class RemainingTimeTests(unittest.TestCase):
         last = out[-1]
         self.assertAlmostEqual(last.remaining_s / 3600, last.percent / 10, delta=0.8)
 
-    def test_no_estimate_before_enough_data(self):
+    def test_default_rate_before_enough_data(self):
         est = BatteryEstimator()
         out = feed(est, (reading(T0 + i * MIN, 50) for i in range(10)))
-        self.assertIsNone(out[-1].remaining_s)
+        self.assertEqual(est.rate(), BatteryEstimator.DEFAULT_RATE)
+        self.assertAlmostEqual(out[-1].remaining_s, 50 / BatteryEstimator.DEFAULT_RATE * 3600)
 
     def test_learned_rate_is_used_immediately_and_saved(self):
         saved = []
@@ -109,13 +110,19 @@ class RemainingTimeTests(unittest.TestCase):
         est = BatteryEstimator()
         feed(est, (reading(T0 + i * MIN, 50) for i in range(30)))
         # 2 h sin lecturas (PC suspendida) y luego 10 puntos menos: no es 5 %/h reales
-        out = feed(est, (reading(T0 + (150 + i) * MIN, 40) for i in range(5)))
-        self.assertIsNone(out[-1].remaining_s)
+        feed(est, (reading(T0 + (150 + i) * MIN, 40) for i in range(5)))
+        self.assertEqual(est.rate(), BatteryEstimator.DEFAULT_RATE)   # el salto no cuenta como ritmo
 
-    def test_flat_or_rising_gives_no_rate(self):
+    def test_flat_or_rising_falls_back_to_default_rate(self):
         est = BatteryEstimator()
         feed(est, (reading(T0 + i * MIN, 50) for i in range(40)))
-        self.assertIsNone(est.rate())
+        self.assertEqual(est.rate(), BatteryEstimator.DEFAULT_RATE)
+
+    def test_measured_rate_takes_over_from_default(self):
+        est = BatteryEstimator()
+        # 10 %/h durante 2 h: pasados 90 min manda lo medido
+        feed(est, (reading(T0 + i * MIN, round(80 - i / 6)) for i in range(121)))
+        self.assertAlmostEqual(est.rate(), 10, delta=1)
 
 
 class FormatTests(unittest.TestCase):
