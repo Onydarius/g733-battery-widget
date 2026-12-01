@@ -117,16 +117,8 @@ class BatteryEstimator:
         span = pts[-1][0] - pts[0][0]
         if span < self.MIN_SPAN_S:
             return None, span
-        t0 = pts[0][0]
-        xs = [(t - t0) / 3600 for t, _ in pts]
-        ys = [p for _, p in pts]
-        mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
-        sxx = sum((x - mx) ** 2 for x in xs)
-        if sxx == 0:
-            return None, span
-        slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
-        rate = -slope
-        if not (self.RATE_MIN <= rate <= self.RATE_MAX):
+        rate = fit_rate(pts)
+        if rate is None or not (self.RATE_MIN <= rate <= self.RATE_MAX):
             return None, span
         return rate, span
 
@@ -137,6 +129,20 @@ class BatteryEstimator:
             if self.on_learn:
                 self.on_learn(self.learned_rate)
         self._segment = []
+
+
+def fit_rate(points: list[tuple[float, float]]) -> Optional[float]:
+    """Ritmo de descarga (%/h, positivo si baja) por mínimos cuadrados sobre (timestamp, %)."""
+    if len(points) < 2:
+        return None
+    t0 = points[0][0]
+    xs = [(t - t0) / 3600 for t, _ in points]
+    ys = [p for _, p in points]
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx == 0:
+        return None
+    return -sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
 
 
 def format_remaining(seconds: Optional[float]) -> str:

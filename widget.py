@@ -52,11 +52,12 @@ class BatteryWidget:
     SCALES = {"Pequeño": 0.8, "Normal": 1.0, "Grande": 1.4}
 
     def __init__(self, root: tk.Tk, settings: dict, save: Callable[[], None],
-                 last_known: Callable[[], str]) -> None:
+                 last_known: Callable[[], str], on_history: Optional[Callable[[], None]] = None) -> None:
         self.root = root
         self.settings = settings
         self.save = save
         self.last_known = last_known
+        self.on_history = on_history
         self.status: Optional[Status] = None
         w = settings.setdefault("widget", {})
         w.setdefault("visible", True)
@@ -143,6 +144,8 @@ class BatteryWidget:
             sz.add_radiobutton(label=name, value=name, variable=self._size_var, command=self._set_size)
         m.add_cascade(label="Tamaño", menu=sz)
         m.add_separator()
+        if self.on_history:
+            m.add_command(label="Ver historial", command=self.on_history)
         m.add_command(label="Ocultar widget", command=lambda: self.set_visible(False))
         self.menu = m
 

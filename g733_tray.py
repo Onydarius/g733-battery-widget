@@ -31,6 +31,7 @@ from PIL import Image, ImageDraw, ImageFont
 import g733
 from estimator import BatteryEstimator, format_remaining
 from g733 import Monitor, Status, read_ghub_battery
+from history_window import HistoryWindow
 from paths import APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, SETTINGS_FILE
 from widget import BatteryWidget
 
@@ -123,7 +124,8 @@ class TrayApp:
         self.monitor = Monitor(lambda s: self._queue.put(s))
         self.root = tk.Tk()
         self.widget = BatteryWidget(self.root, self.settings, lambda: save_settings(self.settings),
-                                    self._last_known)
+                                    self._last_known, on_history=self._show_history)
+        self._history_win: HistoryWindow | None = None
         self.icon = pystray.Icon(APP_NAME, make_icon(None), "G733 — iniciando…", menu=self._menu())
 
     def _ui(self, fn) -> None:
@@ -140,6 +142,7 @@ class TrayApp:
             pystray.Menu.SEPARATOR,
             item("Mostrar widget", lambda: self._ui(lambda: self.widget.set_visible(not self.widget.visible)),
                  checked=lambda _: self.widget.visible, default=True),
+            item("Ver historial", lambda: self._ui(self._show_history)),
             item("Actualizar ahora", lambda: self.monitor.refresh.set()),
             item("Notificaciones", self._toggle("notifications"), checked=lambda _: self.settings["notifications"]),
             item("Guardar historial", self._toggle("history"), checked=lambda _: self.settings["history"]),
@@ -197,6 +200,19 @@ class TrayApp:
             self.settings[key] = not self.settings[key]
             save_settings(self.settings)
         return f
+
+    def _show_history(self) -> None:
+        """Abre (o trae al frente) la ventana de historial. Solo desde el hilo de Tk."""
+        if self._history_win is None or not self._history_win.alive():
+            self._history_win = HistoryWindow(self.root, HISTORY_FILE, self.settings)
+            self._history_win.win.protocol("WM_DELETE_WINDOW", self._close_history)
+        else:
+            self._history_win.show()
+
+    def _close_history(self) -> None:
+        save_settings(self.settings)          # recuerda el rango elegido
+        self._history_win.win.destroy()
+        self._history_win = None
 
     def _open_data(self) -> None:
         DATA_DIR.mkdir(parents=True, exist_ok=True)

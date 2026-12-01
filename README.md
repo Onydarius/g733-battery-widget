@@ -5,7 +5,10 @@ Habla directamente con el receptor LIGHTSPEED vía HID++ 2.0. Si G HUB está abi
 
 ## Instalación
 
-### Opción A: .exe (recomendada)
+### Opción A: .exe
+> **Ojo con Smart App Control** (Windows 11, *Seguridad de Windows → Control de aplicaciones y del explorador*):
+> si está activado, bloquea los .exe sin firma y sin reputación, y cada compilación es un archivo nuevo.
+> En ese caso usa la opción B (Python está firmado y no se bloquea).
 ```powershell
 python -m pip install -r requirements.txt pyinstaller
 python build.py
@@ -15,7 +18,7 @@ Genera `dist\G733Battery.exe` (un solo archivo, ~19 MB, no necesita Python insta
 - Datos en `%LOCALAPPDATA%\G733Battery\`.
 - Windows esconde los iconos nuevos de la bandeja: arrástralo desde la flecha **^** a la barra si lo quieres siempre visible.
 
-### Opción B: como script
+### Opción B: como script (recomendada con Smart App Control activado)
 ```powershell
 python -m pip install -r requirements.txt
 ```
@@ -42,6 +45,13 @@ Ventana pequeña, sin bordes y siempre encima, para dejarla en otro monitor mien
 - **Modo compacto** (porcentaje, estado y tiempo restante): doble clic sobre el widget, o clic derecho > *Modo compacto*.
 - Clic derecho: *Modo compacto*, *Siempre encima*, *Opacidad*, *Tamaño*, *Ocultar widget*.
 - Mostrar/ocultar también desde el menú del icono (o doble clic en el icono).
+
+### Historial
+*Ver historial* (menú del icono o clic derecho en el widget) abre una ventana con:
+- Filtro de periodo: 24 h, 7 días, 30 días o todo.
+- **Autonomía con carga completa**, **ritmo de descarga** (%/h) y **tendencia del ritmo**: compara la segunda mitad de las sesiones del periodo con la primera; si sube con el tiempo, la batería se está desgastando (o usas más volumen/luces). Necesita 6 sesiones.
+- Gráfica del nivel con los periodos de carga sombreados, y el ritmo de cada sesión de descarga (≥ 30 min). Pasa el ratón para ver los valores.
+- Pestaña *Tabla* con las sesiones y las lecturas, y *Abrir CSV*.
 - Con juegos en pantalla completa **exclusiva**, si haces clic fuera del juego Windows lo minimiza; en modo *ventana sin bordes* no pasa.
 
 ### Menú (clic derecho)
