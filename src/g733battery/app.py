@@ -204,6 +204,9 @@ class TrayApp:
 
     def _line_remaining(self) -> str:
         s = self.status
+        if s and s.headset_on and s.charging and not s.full:
+            left = format_remaining(s.full_in_s)
+            return f"Lleno en: {left}" if left else "Lleno en: —"
         if not s or not s.headset_on or s.charging:
             return "Tiempo restante: —"
         rate = self.estimator.rate()
@@ -224,6 +227,8 @@ class TrayApp:
                 tip += f" · {format_remaining(s.remaining_s)}"
         elif s.headset_on and s.charge_percent is not None:
             tip += f" · {'~' if s.charge_estimated else ''}{s.charge_percent}%"
+            if s.full_in_s is not None:
+                tip += f" · lleno en {format_remaining(s.full_in_s)}"
         elif s.headset_on:
             tip += f" · antes de conectar: {self._last_known()}"
         return tip[:127]
@@ -429,9 +434,11 @@ class TrayApp:
         if s.charging and not s.full:
             if ce.start(s.timestamp, self.settings.get("last_percent")):
                 self._save_charge_start()
+            ghub_level = s.charge_percent           # % de G HUB validado, si lo hay
             if s.charge_percent is None:
                 s.charge_percent = ce.estimate(s.timestamp)
                 s.charge_estimated = s.charge_percent is not None
+            s.full_in_s = ce.time_to_full(s.timestamp, ghub_level)
             return
         if ce.charging:
             if s.full:

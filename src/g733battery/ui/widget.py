@@ -274,7 +274,8 @@ class BatteryWidget:
                 big = f"{'~' if s.charge_estimated else ''}{s.charge_percent}%"
             else:
                 big = self.last_known()
-            return big, f"{DEVICE_NAME} · Cargando"
+            left = format_remaining(s.full_in_s)
+            return big, f"{DEVICE_NAME} · lleno en {left}" if left else f"{DEVICE_NAME} · Cargando"
         left = format_remaining(s.remaining_s)
         return f"{s.percent}%", f"{DEVICE_NAME} · {left}" if left else DEVICE_NAME
 
@@ -363,7 +364,11 @@ class BatteryWidget:
             big, small = "--", f"Apagado · último {self.last_known()}"
         elif pct is None and s.charge_percent is not None:
             big = f"{'~' if s.charge_estimated else ''}{s.charge_percent}%"
-            small = "Cargando · estimado" if s.charge_estimated else "Cargando · G HUB"
+            left = format_remaining(s.full_in_s)
+            if left:
+                small = f"lleno en {left}"
+            else:
+                small = "Cargando · estimado" if s.charge_estimated else "Cargando · G HUB"
         elif pct is None:
             big, small = "Cargando", f"antes de conectar: {self.last_known()}"
         else:

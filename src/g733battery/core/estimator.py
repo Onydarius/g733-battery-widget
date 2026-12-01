@@ -196,6 +196,23 @@ class ChargeEstimator:
             return None
         return min(self.MAX_SHOWN, round(self._level_after(self._level0, (t - self._t0) / 3600)))
 
+    def time_to_full(self, t: float, level: Optional[int] = None) -> Optional[float]:
+        """Segundos estimados hasta lleno. `level`: % actual si se conoce (G HUB); si no,
+        el estimado. None si no se sabe o ya debería estar lleno."""
+        if self._t0 is None:
+            return None
+        if level is None:
+            if self._level0 is None:
+                return None
+            level = self._level_after(self._level0, (t - self._t0) / 3600)
+        if level >= 100:
+            return None
+        hours = 0.0
+        if level < self.KNEE:
+            hours += (self.KNEE - level) / self.rate
+            level = self.KNEE
+        return (hours + (100 - level) / self.tail_rate) * 3600
+
     def _level_after(self, level0: float, hours: float) -> float:
         """Nivel tras `hours` cargando desde `level0`: tramo rápido hasta KNEE y lento después."""
         if level0 < self.KNEE:

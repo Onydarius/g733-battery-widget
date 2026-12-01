@@ -133,6 +133,7 @@ class Status:
     remaining_s: Optional[float] = None      # tiempo restante estimado (s), idem
     charge_percent: Optional[int] = None     # % mientras carga: de G HUB (validado) o estimado
     charge_estimated: bool = False           # True si charge_percent es la estimación por tiempo
+    full_in_s: Optional[float] = None        # mientras carga: tiempo estimado hasta lleno (s)
 
     @property
     def raw_percent(self) -> Optional[int]:

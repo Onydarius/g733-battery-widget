@@ -32,6 +32,15 @@ class ChargeEstimatorTests(unittest.TestCase):
         ce.start(0, 85)                                     # ya conectado por encima
         self.assertEqual(ce.estimate(1 * H), 95)
 
+    def test_time_to_full(self):
+        ce = ChargeEstimator(rate=40, tail_rate=10)
+        self.assertIsNone(ce.time_to_full(0))                # no está cargando
+        ce.start(0, 60)
+        self.assertAlmostEqual(ce.time_to_full(0), 2.5 * H)  # 0.5 h hasta 80 + 2 h hasta 100
+        self.assertAlmostEqual(ce.time_to_full(1.5 * H), 1 * H)
+        self.assertAlmostEqual(ce.time_to_full(0, level=90), 1 * H)   # con el % de G HUB
+        self.assertIsNone(ce.time_to_full(3 * H))            # ya debería estar lleno
+
     def test_learns_rate_from_a_real_charge(self):
         learned = []
         ce = ChargeEstimator(rate=40, tail_rate=10, on_learn=lambda r, t: learned.append((r, t)))
