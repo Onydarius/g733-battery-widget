@@ -3,10 +3,10 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from estimator import BatteryEstimator, format_remaining  # noqa: E402
-from g733 import Status  # noqa: E402
+from g733battery.core.estimator import BatteryEstimator, format_remaining  # noqa: E402
+from g733battery.device.g733 import Status  # noqa: E402
 
 T0 = 1_800_000_000.0
 MIN = 60.0

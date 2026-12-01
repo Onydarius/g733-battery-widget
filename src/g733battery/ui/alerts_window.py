@@ -4,7 +4,7 @@ from __future__ import annotations
 import tkinter as tk
 from typing import Callable
 
-from alerts import AlertConfig, parse_thresholds
+from g733battery.core.alerts import AlertConfig, parse_thresholds
 
 BG = "#191919"
 CARD = "#222222"

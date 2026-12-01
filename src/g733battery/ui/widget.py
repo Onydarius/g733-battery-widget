@@ -15,9 +15,9 @@ import tkinter as tk
 from datetime import datetime
 from typing import Callable, Optional
 
-import winutil
-from estimator import format_remaining
-from g733 import Status
+from g733battery.ui import winutil
+from g733battery.core.estimator import format_remaining
+from g733battery.device.g733 import Status
 
 DEVICE_NAME = "G733"
 HIDE_AFTER_S = 3        # en "solo al jugar": segundos sin pantalla completa antes de ocultar

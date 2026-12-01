@@ -4,12 +4,12 @@ App de bandeja del sistema para el Logitech G733.
 - Icono con el % de batería (verde / amarillo / rojo; azul con rayo si carga; gris si apagado)
 - Tooltip y menú con estado, porcentaje y voltaje
 - Notificaciones: batería baja (20% / 10%), headset encendido / apagado, carga
-- Historial en data/history.csv (junto a este script)
+- Historial en history.csv (carpeta de datos: ver paths.py)
 - Escucha pasivamente las lecturas que hace G HUB; solo pregunta si G HUB no lo hace
 - Usa el % exacto de G HUB (lo lee de su base de datos) y calibra con él su propia curva
-- Widget flotante para ver la batería en otro monitor (widget.py)
+- Widget flotante para ver la batería en otro monitor (ui/widget.py)
 
-Ejecutar sin consola:  pythonw g733_tray.py   (o iniciar.bat)
+Ejecutar sin consola:  pythonw -m g733battery   (desde src/, o scripts/iniciar.bat)
 """
 from __future__ import annotations
 
@@ -30,15 +30,15 @@ from pathlib import Path
 import pystray
 from PIL import Image, ImageDraw, ImageFont
 
-import g733
-from estimator import BatteryEstimator, ChargeEstimator, format_remaining, plausible_charge_percent
-from g733 import Monitor, Status, read_ghub_battery
-from alerts import AlertConfig, LowBatteryAlerts
-from alerts_window import AlertsWindow
-from history_window import HistoryWindow
-from winutil import GlobalHotkey, format_hotkey, toplevel_hwnd
-from paths import APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, SETTINGS_FILE
-from widget import BatteryWidget
+from g733battery.device import g733
+from g733battery.core.estimator import BatteryEstimator, ChargeEstimator, format_remaining, plausible_charge_percent
+from g733battery.device.g733 import Monitor, Status, read_ghub_battery
+from g733battery.core.alerts import AlertConfig, LowBatteryAlerts
+from g733battery.ui.alerts_window import AlertsWindow
+from g733battery.ui.history_window import HistoryWindow
+from g733battery.ui.winutil import GlobalHotkey, format_hotkey, toplevel_hwnd
+from g733battery.paths import APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, SETTINGS_FILE
+from g733battery.ui.widget import BatteryWidget
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 GHUB_MATCH_MV = 10          # tolerancia para aceptar el % de G HUB como de esta lectura
@@ -514,7 +514,7 @@ def single_instance() -> bool:
     return ctypes.windll.kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
 
 
-if __name__ == "__main__":
+def main() -> None:
     if not single_instance():
         sys.exit(0)
     try:
@@ -522,3 +522,7 @@ if __name__ == "__main__":
     except Exception:
         pass
     TrayApp().run()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,7 +1,7 @@
 """
 Genera dist/G733Battery.exe (un solo archivo, sin consola).
 
-    python build.py
+    python scripts/build.py
 
 Requiere: pip install -r requirements.txt pyinstaller
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]   # raíz del repo
 BUILD = ROOT / "build"
 ICON = BUILD / "G733Battery.ico"
 
@@ -36,7 +36,8 @@ def main() -> None:
 
     make_app_icon(ICON)
     PyInstaller.__main__.run([
-        str(ROOT / "g733_tray.py"),
+        str(ROOT / "src" / "g733battery" / "__main__.py"),
+        "--paths", str(ROOT / "src"),
         "--name", "G733Battery",
         "--onefile",
         "--windowed",                     # sin ventana de consola

@@ -19,7 +19,7 @@ from collections import deque
 from statistics import median
 from typing import Callable, Optional
 
-from g733 import Status
+from g733battery.device.g733 import Status
 
 
 class BatteryEstimator:

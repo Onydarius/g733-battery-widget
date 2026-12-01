@@ -16,8 +16,8 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Callable, Optional
 
-import history
-from estimator import format_remaining
+from g733battery.core import history
+from g733battery.core.estimator import format_remaining
 
 # --- paleta (oscuro) -------------------------------------------------------
 SURFACE = "#191919"

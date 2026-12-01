@@ -8,8 +8,8 @@ Dos modos:
   * read_once(): una consulta activa (para la CLI).
 
 Uso como CLI:
-    python g733.py          -> imprime el estado una vez
-    python g733.py --json   -> imprime el estado en JSON
+    python -m g733battery estado          -> imprime el estado una vez
+    python -m g733battery estado --json   -> imprime el estado en JSON
 """
 from __future__ import annotations
 
@@ -309,7 +309,7 @@ def read_once(timeout: float = 12.0) -> Status:
 
 def main() -> None:
     try:   # calibración aprendida de G HUB por la app de bandeja
-        from paths import CALIBRATION_FILE
+        from g733battery.paths import CALIBRATION_FILE
         cal = json.loads(CALIBRATION_FILE.read_text("utf-8-sig"))
         LEARNED_POINTS.update({int(k): int(v) for k, v in cal.items()})
     except Exception:

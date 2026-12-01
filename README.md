@@ -11,7 +11,7 @@ Habla directamente con el receptor LIGHTSPEED vía HID++ 2.0. Si G HUB está abi
 > already requests, and queries on its own only when G HUB is not running). Features: smoothed % and time remaining,
 > estimated % while charging, always-on-top widget for gaming (with "show only while gaming" and a global hotkey),
 > configurable low-battery alerts with sound, and a history window with discharge-rate trends.
-> The UI is in Spanish. Install: `python -m pip install -r requirements.txt`, then `pythonw g733_tray.py`.
+> The UI is in Spanish. Install: `python -m pip install -r requirements.txt`, then `scripts\iniciar.bat` (or `pythonw -m g733battery` from `src/`).
 
 > **Proyecto no oficial**, sin relación con Logitech. Logitech, G733, LIGHTSPEED y G HUB son marcas de Logitech.
 > *Unofficial project, not affiliated with or endorsed by Logitech.*
@@ -27,7 +27,7 @@ Descárgalo de [Releases](https://github.com/Onydarius/g733-battery-widget/relea
 (Windows SmartScreen avisará de que es un programa desconocido: *Más información → Ejecutar de todas formas*), o genéralo tú:
 ```powershell
 python -m pip install -r requirements.txt pyinstaller
-python build.py
+python scripts/build.py
 ```
 Genera `dist\G733Battery.exe` (un solo archivo, ~19 MB, no necesita Python instalado). Cópialo donde quieras y ábrelo.
 - *Iniciar con Windows* está en el menú del icono.
@@ -38,12 +38,13 @@ Genera `dist\G733Battery.exe` (un solo archivo, ~19 MB, no necesita Python insta
 ```powershell
 python -m pip install -r requirements.txt
 ```
-- **App de bandeja:** doble clic en `iniciar.bat` (o `pythonw g733_tray.py`).
-- **Iniciar con Windows:** `instalar_inicio.bat` / `quitar_inicio.bat`.
-- Datos en `data\` junto al código (el Python de Microsoft Store redirige en secreto AppData y el registro).
+- **App de bandeja:** doble clic en `scripts\iniciar.bat` (o `pythonw -m g733battery` desde `src\`).
+- **Iniciar con Windows:** `scripts\instalar_inicio.bat` / `scripts\quitar_inicio.bat`.
+- También se puede instalar como paquete: `python -m pip install -e .` → comandos `g733battery` y `g733battery-estado`.
+- Datos en `data\` en la raíz del repo (el Python de Microsoft Store redirige en secreto AppData y el registro).
 
 ### Consulta rápida (CLI)
-`python g733.py` o `python g733.py --json`.
+Desde `src\`: `python -m g733battery estado` o `python -m g733battery estado --json`.
 
 ### Icono
 | Color | Significado |
@@ -99,22 +100,22 @@ Archivos de datos: `settings.json`, `history.csv`, `calibration.json` (ubicació
 1. Busca el receptor (VID `046D`, PID `0AB5`/`0AFE`), interfaz HID con usage page `FF43`.
 2. Usa la feature **Battery Voltage `0x1F20`** (índice 8 en este headset). No consulta la feature raíz ni otras, para no interferir con G HUB.
 3. Llama `getBatteryInfo`: bytes 4-5 = voltaje en mV, byte 6 = flags (`0x01` descargando, `0x03` cargando).
-4. Convierte voltaje → % con una curva aproximada (`VOLTAGE_CURVE` en `g733.py`).
+4. Convierte voltaje → % con una curva aproximada (`VOLTAGE_CURVE` en `device/g733.py`).
 
 ## Porcentaje estable y tiempo restante
 - **Suavizado:** se muestra la mediana de las últimas 5 lecturas y, mientras no carga, el % nunca sube
   (el voltaje baila unos mV con el volumen y las luces). Se libera tras una carga real (5 min o más)
   o si todas las lecturas recientes están claramente por encima.
 - **Tiempo restante:** regresión del % frente al tiempo en el tramo de descarga actual (hacen falta ~20 min de uso),
-  mezclada con el ritmo medio aprendido de tramos anteriores (discharge_rate en data/settings.json, en %/h).
+  mezclada con el ritmo medio aprendido de tramos anteriores (`discharge_rate` en `settings.json`, en %/h).
   Se ve en el widget, el tooltip y el menú.
-- La lógica está en estimator.py; pruebas: python -m unittest discover -s tests.
+- La lógica está en `core/estimator.py`; pruebas: `python -m unittest discover -s tests`.
 
 ## ¿Por qué el % puede diferir de G HUB?
 El headset solo da el **voltaje**; cada programa lo convierte a % con su propia curva. G HUB y esta app leen el mismo voltaje,
 pero la curva de Logitech es la referencia. Por eso:
 - Si G HUB está abierto, la app muestra **el % exacto de G HUB** (lo lee de `%LOCALAPPDATA%\LGHUB\settings.db`, solo lectura). Se ve como “G HUB” en el widget.
-- Cada par voltaje→% de G HUB se guarda en `data/calibration.json`, y la curva propia se ajusta a él para cuando G HUB está cerrado (“estimado”).
+- Cada par voltaje→% de G HUB se guarda en `calibration.json`, y la curva propia se ajusta a él para cuando G HUB está cerrado (“estimado”).
 
 ## Carga que se corta
 Si el headset informa que empieza a cargar y deja de hacerlo en menos de 60 s, la app avisa.
@@ -130,6 +131,24 @@ Lo que lo resolvió (no era el cable), según
 - El headset solo reporta **voltaje**, el % es una estimación. Mientras carga, el % es aproximado (nivel al conectar + tiempo × ritmo de carga).
 - Justo después de desconectar el cable el voltaje tarda unos minutos en asentarse: el % puede salir algo alto al principio.
 - Si el % no coincide con G HUB, ajusta `VOLTAGE_CURVE`.
+
+## Estructura
+```
+src/g733battery/
+  __main__.py      entrada: app (sin argumentos) o `estado [--json]`
+  app.py           app de bandeja: icono, menú, notificaciones, historial, calibración
+  paths.py         dónde van los datos (data/ como script, %LOCALAPPDATA%\G733Battery como .exe)
+  device/g733.py   protocolo HID++, curva voltaje→%, lectura de la BD de G HUB
+  core/            lógica sin hardware ni UI (la que cubren los tests)
+    estimator.py   suavizado del %, tiempo restante, % estimado al cargar
+    alerts.py      alertas de batería baja
+    history.py     análisis de history.csv
+  ui/              Tk y Win32
+    widget.py  alerts_window.py  history_window.py  winutil.py
+scripts/           iniciar.bat, instalar_inicio.bat, quitar_inicio.bat, build.py
+tests/
+data/              datos en modo script (ignorado por git)
+```
 
 ## Licencia
 [MIT](LICENSE). Dependencias: `hidapi` (BSD), `pystray` (LGPLv3), `Pillow` (HPND).

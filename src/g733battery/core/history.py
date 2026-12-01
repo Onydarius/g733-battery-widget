@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from estimator import BatteryEstimator, fit_rate
+from g733battery.core.estimator import BatteryEstimator, fit_rate
 
 GAP_S = 60 * 60                     # sin filas durante 1 h: se corta el tramo
 MIN_SESSION_S = BatteryEstimator.LEARN_SPAN_S

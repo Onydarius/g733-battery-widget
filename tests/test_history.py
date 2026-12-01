@@ -4,9 +4,9 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-import history  # noqa: E402
+from g733battery.core import history  # noqa: E402
 
 T0 = datetime(2026, 12, 1, 8, 0, 0)
 USO, CARGA, OFF = "En uso (batería)", "Cargando", "Headset apagado"

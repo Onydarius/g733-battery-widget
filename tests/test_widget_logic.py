@@ -2,9 +2,9 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from estimator import ChargeEstimator, plausible_charge_percent  # noqa: E402
+from g733battery.core.estimator import ChargeEstimator, plausible_charge_percent  # noqa: E402
 
 H = 3600.0
 
@@ -49,7 +49,7 @@ class ChargeEstimatorTests(unittest.TestCase):
         self.assertEqual(ce.estimate(0.25 * H), 60)
         ce.cancel()
         self.assertIsNone(ce.estimate(H))
-from winutil import MOD_ALT, MOD_CONTROL, MOD_SHIFT, format_hotkey, parse_hotkey  # noqa: E402
+from g733battery.ui.winutil import MOD_ALT, MOD_CONTROL, MOD_SHIFT, format_hotkey, parse_hotkey  # noqa: E402
 
 
 class ChargePercentTests(unittest.TestCase):
