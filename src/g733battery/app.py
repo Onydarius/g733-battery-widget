@@ -37,7 +37,9 @@ from g733battery.core.alerts import AlertConfig, LowBatteryAlerts
 from g733battery.ui.alerts_window import AlertsWindow
 from g733battery.ui.history_window import HistoryWindow
 from g733battery.ui.winutil import GlobalHotkey, format_hotkey, toplevel_hwnd
-from g733battery.paths import APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, PACKAGED, SETTINGS_FILE
+from g733battery.core.migration import import_data
+from g733battery.paths import (APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, PACKAGED, SETTINGS_FILE,
+                               other_data_dirs)
 from g733battery.ui import theme
 from g733battery.ui.widget import BatteryWidget
 
@@ -123,6 +125,9 @@ def make_icon(s: Status | None) -> Image.Image:
 # --------------------------------------------------------------------- app --
 class TrayApp:
     def __init__(self) -> None:
+        # primera vez en esta instalación (.exe o Store): traer los datos de la otra, si los hay.
+        # Desde el repo no: data/ es de desarrollo.
+        self._imported_from = import_data(DATA_DIR, other_data_dirs()) if FROZEN else None
         self.settings = load_settings()
         load_calibration()
         self.status: Status | None = None
@@ -499,6 +504,9 @@ class TrayApp:
             self.root.after(3000, lambda: self._notify(
                 f"No se pudo registrar el atajo {format_hotkey(self.settings['hotkey'])} "
                 "(otra app lo usa). Cámbialo en settings.json, clave \"hotkey\"."))
+        if self._imported_from is not None:
+            self.root.after(3000, lambda: self._notify(
+                "Se importaron tu historial, ajustes y calibración de la otra instalación de la app."))
         self.icon.update_menu()
         self._pump()
         self.root.mainloop()

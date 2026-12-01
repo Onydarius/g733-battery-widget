@@ -46,6 +46,18 @@ elif not FROZEN and (REPO_ROOT / "pyproject.toml").exists():
 else:
     DATA_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / APP_NAME
 
+STORE_PACKAGE_NAME = "Onydarius.BatteryWidgetforG733"    # identidad de packaging/store.json
+
+
+def other_data_dirs() -> list[Path]:
+    """Carpetas de datos de las otras formas de instalar la app (.exe y Microsoft Store).
+
+    data/ del repo no cuenta: es solo para desarrollo."""
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home()))
+    dirs = [local / APP_NAME, *sorted((local / "Packages").glob(f"{STORE_PACKAGE_NAME}_*/LocalState"))]
+    return [d for d in dirs if d != DATA_DIR]
+
+
 SETTINGS_FILE = DATA_DIR / "settings.json"
 HISTORY_FILE = DATA_DIR / "history.csv"
 CALIBRATION_FILE = DATA_DIR / "calibration.json"
