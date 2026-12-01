@@ -45,6 +45,13 @@ def force_topmost(hwnd: int) -> None:
     user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
 
 
+def popup_menu_open() -> bool:
+    """True si hay un menú emergente abierto (clase "#32768"), p. ej. el del clic derecho del widget.
+    Mientras tanto no hay que reafirmar topmost: el widget taparía su propio menú."""
+    hwnd = user32.FindWindowW("#32768", None)
+    return bool(hwnd) and bool(user32.IsWindowVisible(hwnd))
+
+
 QUNS_RUNNING_D3D_FULL_SCREEN = 3
 
 

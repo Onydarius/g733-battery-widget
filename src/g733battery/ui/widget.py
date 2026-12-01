@@ -299,7 +299,8 @@ class BatteryWidget:
             self._apply_visibility()
             # reafirmar "siempre encima" solo si el juego no está en este monitor: encima de
             # un juego en su monitor se pelea con él por estar arriba
-            if self._shown and self.cfg["topmost"] and not self._game_here:
+            if (self._shown and self.cfg["topmost"] and not self._game_here
+                    and not winutil.popup_menu_open()):
                 winutil.force_topmost(self.hwnd)
             self._ticks += 1
             if self._ticks % 15 == 0:                       # "hace X min"
