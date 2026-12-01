@@ -38,7 +38,9 @@ from g733battery.core.alerts import AlertConfig, LowBatteryAlerts
 from g733battery.ui.alerts_window import AlertsWindow
 from g733battery.ui.history_window import HistoryWindow
 from g733battery.ui.hotkey_window import HotkeyWindow
-from g733battery.ui.winutil import GlobalHotkey, format_hotkey, toplevel_hwnd
+from g733battery.ui.osd import MicOsd
+from g733battery.ui.winutil import (GlobalHotkey, exclusive_fullscreen_running, format_hotkey, same_monitor,
+                                    toplevel_hwnd, user32)
 from g733battery.core.migration import import_data
 from g733battery.paths import (APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, PACKAGED, SETTINGS_FILE,
                                other_data_dirs)
@@ -150,6 +152,7 @@ class TrayApp:
         self.widget = BatteryWidget(self.root, self.settings, lambda: save_settings(self.settings),
                                     self._last_known, on_history=self._show_history,
                                     own_windows=self._own_windows, on_exclusive_end=self._exclusive_tip)
+        self.mic_osd = MicOsd(self.root)
         self._charge_pct: int | None = None
         self.charge_est = ChargeEstimator(self.settings.get("charge_rate"), self.settings.get("charge_tail_rate"),
                                           on_learn=self._save_charge_rate)
@@ -535,7 +538,23 @@ class TrayApp:
         self._notify("El widget se ocultó durante el juego: en pantalla completa exclusiva Windows no deja "
                      "mostrar nada encima en ese monitor. Muévelo a otro monitor para verlo mientras juegas.")
 
+    def _mic_osd(self, muted: bool) -> None:
+        """Aviso en pantalla, en el monitor donde estás (el de la ventana activa). Si ahí hay un juego
+        en pantalla completa exclusiva no se puede dibujar encima (y ponerse encima lo minimiza):
+        entonces se muestra en el monitor del widget, o en ninguno si es el mismo."""
+        if not self.alerts_cfg.mic_osd:
+            return
+        target = user32.GetForegroundWindow() or self.widget.hwnd
+        if exclusive_fullscreen_running():
+            if same_monitor(target, self.widget.hwnd):
+                return
+            target = self.widget.hwnd
+        self.mic_osd.show(muted, target)
+
     def _on_audio(self, a: AudioState) -> None:
+        old = self.audio.mic_muted
+        if old is not None and a.mic_muted is not None and old != a.mic_muted:
+            self._mic_osd(a.mic_muted)
         self.audio = a
         self.widget.set_audio(a)
         if self.status is not None:

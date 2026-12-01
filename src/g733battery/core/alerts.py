@@ -10,6 +10,7 @@ Configuración en settings.json, clave "alerts":
     sound            sonido del sistema con cada aviso de batería baja
     highlight        resaltar el widget en rojo
     events           avisos de encendido/apagado, cargador, carga completa/cortada
+    mic_osd          aviso grande en pantalla al silenciar / activar el micrófono
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ class AlertConfig:
     sound: bool = True
     highlight: bool = True
     events: bool = True
+    mic_osd: bool = True
 
     @classmethod
     def from_dict(cls, d: Optional[dict]) -> "AlertConfig":

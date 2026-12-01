@@ -68,6 +68,25 @@ def exclusive_fullscreen_running() -> bool:
     return state.value == QUNS_RUNNING_D3D_FULL_SCREEN
 
 
+def work_area(hwnd: int) -> tuple[int, int, int, int]:
+    """(izq., arriba, der., abajo) del área de trabajo del monitor de una ventana (sin la barra de tareas)."""
+    mi = _MONITORINFO()
+    mi.cbSize = ctypes.sizeof(_MONITORINFO)
+    user32.GetMonitorInfoW(user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), ctypes.byref(mi))
+    r = mi.rcWork
+    return r.left, r.top, r.right, r.bottom
+
+
+GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x00000020, 0x00000080, 0x08000000
+
+
+def make_overlay(hwnd: int) -> None:
+    """Ventana que no se activa, deja pasar los clics y no sale en la barra de tareas ni en Alt+Tab."""
+    style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
+
+
 def same_monitor(hwnd_a: int, hwnd_b: int) -> bool:
     return (user32.MonitorFromWindow(hwnd_a, MONITOR_DEFAULTTONEAREST)
             == user32.MonitorFromWindow(hwnd_b, MONITOR_DEFAULTTONEAREST))

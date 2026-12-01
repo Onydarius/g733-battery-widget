@@ -28,6 +28,7 @@ class AlertsWindow:
         self.v_sound = tk.BooleanVar(value=cfg.sound)
         self.v_high = tk.BooleanVar(value=cfg.highlight)
         self.v_events = tk.BooleanVar(value=cfg.events)
+        self.v_mic_osd = tk.BooleanVar(value=cfg.mic_osd)
         self._build()
         self.win.update_idletasks()
         # centrar en la pantalla principal
@@ -84,6 +85,7 @@ class AlertsWindow:
         ev = self._section("Otros avisos")
         self._check(ev, "Headset encendido / apagado, cargador conectado, carga completa o cortada",
                     self.v_events).pack(anchor="w")
+        self._check(ev, "Aviso en pantalla al silenciar o activar el micrófono", self.v_mic_osd).pack(anchor="w")
 
         self.err = tk.Label(self.win, text="", bg=BG, fg=ERR, font=(FONT, 9), anchor="w")
         self.err.pack(fill="x", padx=18, pady=(10, 0))
@@ -120,7 +122,8 @@ class AlertsWindow:
             return None, "Repetición: el porcentaje va del 1 al 99."
         return AlertConfig(low_enabled=self.v_low.get(), thresholds=thr or [20, 10], repeat=self.v_rep.get(),
                            repeat_below=below, repeat_minutes=minutes, sound=self.v_sound.get(),
-                           highlight=self.v_high.get(), events=self.v_events.get()), ""
+                           highlight=self.v_high.get(), events=self.v_events.get(),
+                           mic_osd=self.v_mic_osd.get()), ""
 
     def _validate(self) -> None:
         cfg, err = self._read()
