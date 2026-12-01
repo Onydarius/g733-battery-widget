@@ -1,0 +1,337 @@
+"""
+App de bandeja del sistema para el Logitech G733.
+
+- Icono con el % de batería (verde / amarillo / rojo; azul con rayo si carga; gris si apagado)
+- Tooltip y menú con estado, porcentaje y voltaje
+- Notificaciones: batería baja (20% / 10%), headset encendido / apagado, carga
+- Historial en data/history.csv (junto a este script)
+- Escucha pasivamente las lecturas que hace G HUB; solo pregunta si G HUB no lo hace
+- Usa el % exacto de G HUB (lo lee de su base de datos) y calibra con él su propia curva
+- Widget flotante para ver la batería en otro monitor (widget.py)
+
+Ejecutar sin consola:  pythonw g733_tray.py   (o iniciar.bat)
+"""
+from __future__ import annotations
+
+import csv
+import ctypes
+import json
+import os
+import queue
+import sys
+import threading
+import tkinter as tk
+from datetime import datetime
+from pathlib import Path
+
+import pystray
+from PIL import Image, ImageDraw, ImageFont
+
+import g733
+from g733 import Monitor, Status, read_ghub_battery
+from widget import BatteryWidget
+
+APP_NAME = "G733Battery"
+LOW_THRESHOLDS = (20, 10)
+# Junto al script: el Python de Microsoft Store redirige en secreto lo que se
+# escribe en %LOCALAPPDATA%, así que evitamos AppData.
+DATA_DIR = Path(__file__).resolve().parent / "data"
+SETTINGS_FILE = DATA_DIR / "settings.json"
+HISTORY_FILE = DATA_DIR / "history.csv"
+CALIBRATION_FILE = DATA_DIR / "calibration.json"
+GHUB_MATCH_MV = 10          # tolerancia para aceptar el % de G HUB como de esta lectura
+GHUB_MAX_AGE_S = 300
+GHUB_CHARGE_COOLDOWN_S = 120  # s tras un evento de carga en que no se confía en G HUB
+GHUB_MAX_DEVIATION = 15       # puntos máx. entre G HUB y la curva base para aceptarlo
+CHARGE_GLITCH_S = 60        # una carga más corta que esto se considera interrumpida
+DEFAULT_SETTINGS = {"notifications": True, "history": True, "last_percent": None}
+
+
+def load_settings() -> dict:
+    try:
+        return DEFAULT_SETTINGS | json.loads(SETTINGS_FILE.read_text("utf-8-sig"))
+    except Exception:
+        return dict(DEFAULT_SETTINGS)
+
+
+def save_settings(s: dict) -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps(s, indent=2), "utf-8")
+
+
+def load_calibration() -> None:
+    try:
+        data = json.loads(CALIBRATION_FILE.read_text("utf-8-sig"))
+        g733.LEARNED_POINTS.update({int(k): int(v) for k, v in data.items()})
+    except Exception:
+        pass
+
+
+def save_calibration() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    data = {str(k): v for k, v in sorted(g733.LEARNED_POINTS.items(), reverse=True)}
+    CALIBRATION_FILE.write_text(json.dumps(data, indent=2), "utf-8")
+
+
+# -------------------------------------------------------------------- icon --
+def _font(size: int) -> ImageFont.ImageFont:
+    for name in ("arialbd.ttf", "segoeuib.ttf", "arial.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def make_icon(s: Status | None) -> Image.Image:
+    size = 64
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    pct = s.percent if s else None
+
+    if s is not None and s.headset_on and s.charging and not s.full:
+        # cargando: el voltaje no dice el nivel real -> solo un rayo grande
+        d.rounded_rectangle((0, 0, size - 1, size - 1), radius=12, fill=(30, 136, 229, 255))
+        bolt = [(38, 4), (14, 36), (30, 36), (24, 60), (50, 26), (34, 26), (42, 4)]
+        d.polygon(bolt, fill=(255, 235, 59, 255))
+        return img
+
+    if pct is None:
+        color, text = (110, 110, 110, 255), "--" if (s is None or s.receiver) else "×"
+    else:
+        color = (46, 170, 80, 255) if pct > 40 else (230, 170, 20, 255) if pct > 20 else (220, 50, 47, 255)
+        text = str(pct)
+
+    d.rounded_rectangle((0, 0, size - 1, size - 1), radius=12, fill=color)
+    font = _font(40 if len(text) <= 2 else 29)
+    box = d.textbbox((0, 0), text, font=font)
+    tw, th = box[2] - box[0], box[3] - box[1]
+    d.text(((size - tw) / 2 - box[0], (size - th) / 2 - box[1]), text, font=font, fill="white")
+    return img
+
+
+# --------------------------------------------------------------------- app --
+class TrayApp:
+    def __init__(self) -> None:
+        self.settings = load_settings()
+        load_calibration()
+        self.status: Status | None = None
+        self._notified_low: set[int] = set()
+        self._charge_started: float | None = None
+        self._last_charging: float | None = None
+        self._stop = threading.Event()
+        self._queue: queue.Queue = queue.Queue()   # todo lo de UI se procesa en el hilo de Tk
+        self.monitor = Monitor(lambda s: self._queue.put(s))
+        self.root = tk.Tk()
+        self.widget = BatteryWidget(self.root, self.settings, lambda: save_settings(self.settings),
+                                    self._last_known)
+        self.icon = pystray.Icon(APP_NAME, make_icon(None), "G733 — iniciando…", menu=self._menu())
+
+    def _ui(self, fn) -> None:
+        """Ejecuta fn en el hilo de Tk (los menús de pystray corren en otro hilo)."""
+        self._queue.put(fn)
+
+    def _menu(self) -> pystray.Menu:
+        item = pystray.MenuItem
+        return pystray.Menu(
+            item(lambda _: self._line_state(), None, enabled=False),
+            item(lambda _: self._line_battery(), None, enabled=False),
+            item(lambda _: self._line_updated(), None, enabled=False),
+            pystray.Menu.SEPARATOR,
+            item("Mostrar widget", lambda: self._ui(lambda: self.widget.set_visible(not self.widget.visible)),
+                 checked=lambda _: self.widget.visible, default=True),
+            item("Actualizar ahora", lambda: self.monitor.refresh.set()),
+            item("Notificaciones", self._toggle("notifications"), checked=lambda _: self.settings["notifications"]),
+            item("Guardar historial", self._toggle("history"), checked=lambda _: self.settings["history"]),
+            item("Abrir carpeta de datos", self._open_data),
+            pystray.Menu.SEPARATOR,
+            item("Salir", self._quit),
+        )
+
+    # --- texto
+    def _last_known(self) -> str:
+        lp = self.settings.get("last_percent")
+        return f"{lp}%" if lp is not None else "desconocido"
+
+    def _line_state(self) -> str:
+        return f"Estado: {self.status.state_text}" if self.status else "Estado: …"
+
+    def _line_battery(self) -> str:
+        s = self.status
+        if not s or not s.headset_on:
+            return f"Último nivel: {self._last_known()}"
+        if s.percent is None:
+            return f"Batería: cargando (antes de conectar: {self._last_known()})"
+        return f"Batería: {s.percent}% ({s.source})  {s.voltage_mv / 1000:.2f} V"
+
+    def _line_updated(self) -> str:
+        if not self.status:
+            return "Actualizado: —"
+        return "Actualizado: " + datetime.fromtimestamp(self.status.timestamp).strftime("%H:%M:%S")
+
+    def _tooltip(self, s: Status) -> str:
+        tip = f"G733 — {s.state_text}"
+        if s.headset_on and s.percent is not None:
+            tip += f" · {s.percent}%"
+        elif s.headset_on:
+            tip += f" · antes de conectar: {self._last_known()}"
+        return tip[:127]
+
+    # --- acciones
+    def _toggle(self, key: str):
+        def f() -> None:
+            self.settings[key] = not self.settings[key]
+            save_settings(self.settings)
+        return f
+
+    def _open_data(self) -> None:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        os.startfile(DATA_DIR)
+
+    def _quit(self) -> None:
+        self._stop.set()
+        self.icon.stop()
+        self._ui(self.root.quit)
+
+    # --- lógica
+    def _notify(self, msg: str) -> None:
+        if self.settings["notifications"]:
+            try:
+                self.icon.notify(msg, "Logitech G733")
+            except Exception:
+                pass
+
+    def _log(self, s: Status) -> None:
+        if not self.settings["history"]:
+            return
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        new = not HISTORY_FILE.exists()
+        with HISTORY_FILE.open("a", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["fecha", "estado", "porcentaje", "voltaje_mv", "flags"])
+            w.writerow([
+                datetime.fromtimestamp(s.timestamp).isoformat(timespec="seconds"),
+                s.state_text, "" if s.percent is None else s.percent,
+                s.voltage_mv or "", f"0x{s.raw_status:02x}",
+            ])
+
+    def _transitions(self, old: Status | None, new: Status) -> None:
+        if old is not None:
+            if old.headset_on and not new.headset_on:
+                self._notify("Headset apagado o fuera de alcance")
+            elif not old.headset_on and new.headset_on:
+                msg = f"{new.percent}%" if new.percent is not None else "cargando"
+                self._notify(f"Headset conectado — {msg}")
+            elif old.headset_on and new.headset_on:
+                if not old.charging and new.charging:
+                    self._charge_started = new.timestamp
+                    self._notify("Cargando")
+                elif not old.full and new.full:
+                    self._notify("Carga completa")
+                elif old.charging and not new.charging:
+                    secs = new.timestamp - self._charge_started if self._charge_started else None
+                    self._charge_started = None
+                    if secs is not None and secs < CHARGE_GLITCH_S:
+                        self._notify(f"La carga se detuvo a los {secs:.0f} s (el headset dejó de recibir "
+                                     "corriente). Revisa el cable o prueba otro puerto USB.")
+                    else:
+                        self._notify(f"Desconectado del cargador — {new.percent}%")
+
+        if new.headset_on and new.percent is not None and not new.charging:
+            for t in LOW_THRESHOLDS:
+                if new.percent <= t and t not in self._notified_low:
+                    self._notified_low.add(t)
+                    self._notify(f"Batería baja: {new.percent}%")
+                    break
+        elif new.charging:
+            self._notified_low.clear()
+
+    @staticmethod
+    def _key(s: Status | None):
+        return None if s is None else (s.receiver, s.headset_on, s.charging, s.full, s.percent)
+
+    def _apply_ghub(self, s: Status) -> bool:
+        """Si G HUB tiene el % de esta misma lectura, úsalo y apréndelo."""
+        if not s.headset_on or s.charging or s.full:
+            return True
+        # Al conectar el cable G HUB guarda un 86% fijo junto al voltaje real: no es
+        # el nivel. Ignorar G HUB un rato después de cualquier evento de carga.
+        if self._last_charging is not None and s.timestamp - self._last_charging < GHUB_CHARGE_COOLDOWN_S:
+            return True
+        g = read_ghub_battery()
+        if g is None:
+            return False
+        mv, pct, when = g
+        age = datetime.now().timestamp() - when.timestamp()
+        if abs(mv - s.voltage_mv) > GHUB_MATCH_MV or age > GHUB_MAX_AGE_S:
+            return False
+        if abs(pct - g733.voltage_to_percent(s.voltage_mv, use_learned=False)) > GHUB_MAX_DEVIATION:
+            return True     # valor de G HUB poco creíble: quedarse con la estimación
+        s.ghub_percent = pct
+        if g733.LEARNED_POINTS.get(mv) != pct:
+            g733.LEARNED_POINTS[mv] = pct
+            save_calibration()
+        return True
+
+    def _on_status(self, new: Status) -> None:
+        if new.headset_on and new.charging:
+            self._last_charging = new.timestamp
+        if not self._apply_ghub(new):
+            # G HUB guarda su lectura un instante después de recibirla: reintentar una vez
+            self.root.after(2000, lambda: self._retry_ghub(new))
+        old, self.status = self.status, new
+        self._transitions(old, new)
+        if self._key(old) != self._key(new):
+            self._log(new)
+        self._refresh_ui(new)
+
+    def _retry_ghub(self, s: Status) -> None:
+        if self.status is s and self._apply_ghub(s):
+            self._refresh_ui(s)
+
+    def _refresh_ui(self, s: Status) -> None:
+        if s.percent is not None and s.percent != self.settings.get("last_percent"):
+            self.settings["last_percent"] = s.percent
+            save_settings(self.settings)
+        self.widget.update(s)
+        self.icon.icon = make_icon(s)
+        self.icon.title = self._tooltip(s)
+        self.icon.update_menu()
+
+    def _pump(self) -> None:
+        try:
+            while True:
+                item = self._queue.get_nowait()
+                if isinstance(item, Status):
+                    self._on_status(item)
+                else:
+                    item()
+        except queue.Empty:
+            pass
+        self.root.after(150, self._pump)
+
+    def run(self) -> None:
+        def setup(icon: pystray.Icon) -> None:
+            icon.visible = True
+        self.icon.run_detached(setup)
+        threading.Thread(target=self.monitor.run, args=(self._stop,), daemon=True).start()
+        self._pump()
+        self.root.mainloop()
+        self._stop.set()
+        self.icon.stop()
+
+
+def single_instance() -> bool:
+    ctypes.windll.kernel32.CreateMutexW(None, False, f"Local\\{APP_NAME}Mutex")
+    return ctypes.windll.kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
+
+
+if __name__ == "__main__":
+    if not single_instance():
+        sys.exit(0)
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)   # texto nítido en pantallas con escalado
+    except Exception:
+        pass
+    TrayApp().run()
