@@ -1,0 +1,41 @@
+name: Error / Bug
+description: Algo no funciona como debería. / Something doesn't work.
+labels: [bug]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: ¿Qué pasa? / What happens?
+      description: Qué esperabas ver y qué ves. / What you expected and what you see.
+    validations:
+      required: true
+  - type: textarea
+    id: cli
+    attributes:
+      label: Salida de `python g733.py --json` / Output of `python g733.py --json`
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: Versión de la app y forma de ejecutarla / App version and how you run it
+      placeholder: "v1.0.0, .exe  —  o / or: script con pythonw, commit abc1234"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows
+      placeholder: "Windows 11 24H2"
+  - type: dropdown
+    id: ghub
+    attributes:
+      label: ¿G HUB abierto? / Is G HUB running?
+      options: ["Sí / Yes", "No", "No instalado / Not installed"]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Errores / Errors
+      description: >
+        Si la app se cierra sola, lánzala desde PowerShell y pega el error:
+        `Start-Process pythonw g733_tray.py -RedirectStandardError err.txt`
+      render: text

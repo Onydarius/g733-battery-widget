@@ -1,0 +1,31 @@
+name: Otro headset / Other headset
+description: Pedir soporte para otro modelo Logitech. / Request support for another Logitech model.
+labels: [dispositivo]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ahora solo se soporta el G733 (receptores `046D:0AB5` y `046D:0AFE`).
+        Para añadir otro modelo hace falta su ID de receptor y, si es posible, alguien que lo pruebe.
+        Only the G733 is supported today. Adding another model needs its receiver ID and someone to test it.
+  - type: input
+    id: modelo
+    attributes:
+      label: Modelo / Model
+      placeholder: "G535, G435, PRO X Wireless…"
+    validations:
+      required: true
+  - type: input
+    id: vidpid
+    attributes:
+      label: VID:PID del receptor / Receiver VID:PID
+      description: >
+        Administrador de dispositivos → el receptor → Propiedades → Detalles → Id. de hardware
+        (Device Manager → receiver → Properties → Details → Hardware Ids). Ej.: `VID_046D&PID_0AB5`.
+    validations:
+      required: true
+  - type: dropdown
+    id: probar
+    attributes:
+      label: ¿Puedes probar versiones de prueba? / Can you test builds?
+      options: ["Sí / Yes", "No"]

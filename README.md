@@ -1,5 +1,8 @@
 # G733 Battery Tracker
 
+[![Tests](https://github.com/Onydarius/g733-battery-widget/actions/workflows/tests.yml/badge.svg)](https://github.com/Onydarius/g733-battery-widget/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/Onydarius/g733-battery-widget)](https://github.com/Onydarius/g733-battery-widget/releases/latest)
+
 App de bandeja del sistema (Windows) para ver la batería y el estado del headset **Logitech G733**.
 Habla directamente con el receptor LIGHTSPEED vía HID++ 2.0. Si G HUB está abierto, **solo escucha** las lecturas de batería que G HUB ya pide (cada ~60 s) y no envía nada; si G HUB no está, pregunta ella misma cada 90 s.
 
@@ -19,6 +22,9 @@ Habla directamente con el receptor LIGHTSPEED vía HID++ 2.0. Si G HUB está abi
 > **Ojo con Smart App Control** (Windows 11, *Seguridad de Windows → Control de aplicaciones y del explorador*):
 > si está activado, bloquea los .exe sin firma y sin reputación, y cada compilación es un archivo nuevo.
 > En ese caso usa la opción B (Python está firmado y no se bloquea).
+
+Descárgalo de [Releases](https://github.com/Onydarius/g733-battery-widget/releases/latest)
+(Windows SmartScreen avisará de que es un programa desconocido: *Más información → Ejecutar de todas formas*), o genéralo tú:
 ```powershell
 python -m pip install -r requirements.txt pyinstaller
 python build.py
