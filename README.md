@@ -27,7 +27,7 @@ python -m pip install -r requirements.txt
 ### Widget flotante
 Ventana pequeña, sin bordes y siempre encima, para dejarla en otro monitor mientras juegas a pantalla completa.
 - Arrástrala con clic izquierdo; recuerda su posición (si ese monitor ya no está, vuelve al principal).
-- **Modo compacto** (solo porcentaje y estado): doble clic sobre el widget, o clic derecho > *Modo compacto*.
+- **Modo compacto** (porcentaje, estado y tiempo restante): doble clic sobre el widget, o clic derecho > *Modo compacto*.
 - Clic derecho: *Modo compacto*, *Siempre encima*, *Opacidad*, *Tamaño*, *Ocultar widget*.
 - Mostrar/ocultar también desde el menú del icono (o doble clic en el icono).
 - Con juegos en pantalla completa **exclusiva**, si haces clic fuera del juego Windows lo minimiza; en modo *ventana sin bordes* no pasa.
@@ -47,6 +47,15 @@ Datos en la carpeta `data/` del proyecto (`settings.json`, `history.csv`). No se
 2. Pide a la feature raíz (`0x0000`) el índice de la feature **Battery Voltage `0x1F20`**.
 3. Llama `getBatteryInfo`: bytes 4-5 = voltaje en mV, byte 6 = flags (`0x01` descargando, `0x03` cargando).
 4. Convierte voltaje → % con una curva aproximada (`VOLTAGE_CURVE` en `g733.py`).
+
+## Porcentaje estable y tiempo restante
+- **Suavizado:** se muestra la mediana de las últimas 5 lecturas y, mientras no carga, el % nunca sube
+  (el voltaje baila unos mV con el volumen y las luces). Se libera tras una carga real (5 min o más)
+  o si todas las lecturas recientes están claramente por encima.
+- **Tiempo restante:** regresión del % frente al tiempo en el tramo de descarga actual (hacen falta ~20 min de uso),
+  mezclada con el ritmo medio aprendido de tramos anteriores (discharge_rate en data/settings.json, en %/h).
+  Se ve en el widget, el tooltip y el menú.
+- La lógica está en estimator.py; pruebas: python -m unittest discover -s tests.
 
 ## ¿Por qué el % puede diferir de G HUB?
 El headset solo da el **voltaje**; cada programa lo convierte a % con su propia curva. G HUB y esta app leen el mismo voltaje,

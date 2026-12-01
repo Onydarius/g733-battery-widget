@@ -28,6 +28,7 @@ import pystray
 from PIL import Image, ImageDraw, ImageFont
 
 import g733
+from estimator import BatteryEstimator, format_remaining
 from g733 import Monitor, Status, read_ghub_battery
 from widget import BatteryWidget
 
@@ -44,7 +45,8 @@ GHUB_MAX_AGE_S = 300
 GHUB_CHARGE_COOLDOWN_S = 120  # s tras un evento de carga en que no se confía en G HUB
 GHUB_MAX_DEVIATION = 15       # puntos máx. entre G HUB y la curva base para aceptarlo
 CHARGE_GLITCH_S = 60        # una carga más corta que esto se considera interrumpida
-DEFAULT_SETTINGS = {"notifications": True, "history": True, "last_percent": None}
+DEFAULT_SETTINGS = {"notifications": True, "history": True, "last_percent": None,
+                    "discharge_rate": None}   # %/h aprendido para el tiempo restante
 
 
 def load_settings() -> dict:
@@ -119,6 +121,7 @@ class TrayApp:
         self._notified_low: set[int] = set()
         self._charge_started: float | None = None
         self._last_charging: float | None = None
+        self.estimator = BatteryEstimator(self.settings.get("discharge_rate"), on_learn=self._save_rate)
         self._stop = threading.Event()
         self._queue: queue.Queue = queue.Queue()   # todo lo de UI se procesa en el hilo de Tk
         self.monitor = Monitor(lambda s: self._queue.put(s))
@@ -136,6 +139,7 @@ class TrayApp:
         return pystray.Menu(
             item(lambda _: self._line_state(), None, enabled=False),
             item(lambda _: self._line_battery(), None, enabled=False),
+            item(lambda _: self._line_remaining(), None, enabled=False),
             item(lambda _: self._line_updated(), None, enabled=False),
             pystray.Menu.SEPARATOR,
             item("Mostrar widget", lambda: self._ui(lambda: self.widget.set_visible(not self.widget.visible)),
@@ -164,6 +168,15 @@ class TrayApp:
             return f"Batería: cargando (antes de conectar: {self._last_known()})"
         return f"Batería: {s.percent}% ({s.source})  {s.voltage_mv / 1000:.2f} V"
 
+    def _line_remaining(self) -> str:
+        s = self.status
+        if not s or not s.headset_on or s.charging:
+            return "Tiempo restante: —"
+        rate = self.estimator.rate()
+        if s.remaining_s is None or rate is None:
+            return "Tiempo restante: calculando (≈20 min de uso)"
+        return f"Tiempo restante: {format_remaining(s.remaining_s)}  ({rate:.1f} %/h)"
+
     def _line_updated(self) -> str:
         if not self.status:
             return "Actualizado: —"
@@ -173,6 +186,8 @@ class TrayApp:
         tip = f"G733 — {s.state_text}"
         if s.headset_on and s.percent is not None:
             tip += f" · {s.percent}%"
+            if s.remaining_s is not None and not s.full:
+                tip += f" · {format_remaining(s.remaining_s)}"
         elif s.headset_on:
             tip += f" · antes de conectar: {self._last_known()}"
         return tip[:127]
@@ -274,21 +289,25 @@ class TrayApp:
             save_calibration()
         return True
 
-    def _on_status(self, new: Status) -> None:
+    def _on_status(self, new: Status, deferred: bool = False) -> None:
         if new.headset_on and new.charging:
             self._last_charging = new.timestamp
-        if not self._apply_ghub(new):
-            # G HUB guarda su lectura un instante después de recibirla: reintentar una vez
-            self.root.after(2000, lambda: self._retry_ghub(new))
+        if not self._apply_ghub(new) and not deferred:
+            # G HUB guarda su lectura un instante después de recibirla: esperar y reintentar
+            self.root.after(2000, lambda: self._on_status(new, deferred=True))
+            return
+        if self.status is not None and new.timestamp < self.status.timestamp:
+            return      # ya se procesó una lectura más nueva mientras esperábamos
+        self.estimator.update(new)
         old, self.status = self.status, new
         self._transitions(old, new)
         if self._key(old) != self._key(new):
             self._log(new)
         self._refresh_ui(new)
 
-    def _retry_ghub(self, s: Status) -> None:
-        if self.status is s and self._apply_ghub(s):
-            self._refresh_ui(s)
+    def _save_rate(self, rate: float) -> None:
+        self.settings["discharge_rate"] = round(rate, 3)
+        save_settings(self.settings)
 
     def _refresh_ui(self, s: Status) -> None:
         if s.percent is not None and s.percent != self.settings.get("last_percent"):
@@ -319,6 +338,7 @@ class TrayApp:
         self._pump()
         self.root.mainloop()
         self._stop.set()
+        self.estimator.close()     # guarda el ritmo de descarga del tramo actual
         self.icon.stop()
 
 

@@ -129,10 +129,12 @@ class Status:
     raw_status: int = 0
     timestamp: float = 0.0
     ghub_percent: Optional[int] = None   # % exacto de G HUB para este voltaje, si se conoce
+    smoothed_percent: Optional[int] = None   # lo pone estimator.BatteryEstimator
+    remaining_s: Optional[float] = None      # tiempo restante estimado (s), idem
 
     @property
-    def percent(self) -> Optional[int]:
-        """% estimado. None mientras carga: el voltaje medido es el del cargador."""
+    def raw_percent(self) -> Optional[int]:
+        """% de esta lectura sola (G HUB o curva). None mientras carga."""
         if not self.headset_on:
             return None
         if self.full:
@@ -142,6 +144,14 @@ class Status:
         if self.ghub_percent is not None:
             return self.ghub_percent
         return voltage_to_percent(self.voltage_mv)
+
+    @property
+    def percent(self) -> Optional[int]:
+        """% a mostrar: suavizado si está disponible. None mientras carga."""
+        raw = self.raw_percent
+        if raw is None or self.full:
+            return raw
+        return self.smoothed_percent if self.smoothed_percent is not None else raw
 
     @property
     def source(self) -> str:

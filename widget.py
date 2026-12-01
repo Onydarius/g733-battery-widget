@@ -12,6 +12,7 @@ import tkinter as tk
 from datetime import datetime
 from typing import Callable, Optional
 
+from estimator import format_remaining
 from g733 import Status
 
 BG = "#1e1f22"
@@ -97,7 +98,7 @@ class BatteryWidget:
 
     def _apply_size(self) -> None:
         if self.cfg["compact"]:
-            self.w, self.h = int(150 * self.scale), int(34 * self.scale)
+            self.w, self.h = int(185 * self.scale), int(34 * self.scale)
         else:
             self.w, self.h = int(250 * self.scale), int(84 * self.scale)
         self.canvas.config(width=self.w, height=self.h)
@@ -210,7 +211,8 @@ class BatteryWidget:
             return "100%", "Completa"
         if s.charging:
             return self.last_known(), "Cargando"
-        return f"{s.percent}%", "Batería"
+        left = format_remaining(s.remaining_s)
+        return f"{s.percent}%", f"Batería {left}" if left else "Batería"
 
     def _draw_compact(self) -> None:
         c, k, s = self.canvas, self.scale, self.status
@@ -268,7 +270,8 @@ class BatteryWidget:
             big, small = "Cargando", f"antes de conectar: {self.last_known()}"
         else:
             big = f"{pct}%"
-            small = f"{s.voltage_mv / 1000:.2f} V · {s.source}"
+            left = format_remaining(s.remaining_s)
+            small = f"quedan {left}" if left else f"{s.voltage_mv / 1000:.2f} V · {s.source}"
             if s.full:
                 small = "Carga completa"
 
