@@ -32,6 +32,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from g733battery.device import g733
 from g733battery.core.estimator import BatteryEstimator, ChargeEstimator, format_remaining, plausible_charge_percent
+from g733battery.device.audio import AudioState, AudioWatcher
 from g733battery.device.g733 import Monitor, Status, read_ghub_battery
 from g733battery.core.alerts import AlertConfig, LowBatteryAlerts
 from g733battery.ui.alerts_window import AlertsWindow
@@ -140,6 +141,8 @@ class TrayApp:
         self._stop = threading.Event()
         self._queue: queue.Queue = queue.Queue()   # todo lo de UI se procesa en el hilo de Tk
         self.monitor = Monitor(lambda s: self._queue.put(s))
+        self.audio = AudioState()
+        self.audio_watcher = AudioWatcher(lambda a: self._ui(lambda: self._on_audio(a)))
         self.root = tk.Tk()
         self._history_win: HistoryWindow | None = None    # antes del widget: su _tick lo consulta
         self.widget = BatteryWidget(self.root, self.settings, lambda: save_settings(self.settings),
@@ -164,6 +167,8 @@ class TrayApp:
             item(lambda _: self._line_state(), None, enabled=False),
             item(lambda _: self._line_battery(), None, enabled=False),
             item(lambda _: self._line_remaining(), None, enabled=False),
+            item(lambda _: self._line_audio(), None, enabled=False,
+                 visible=lambda _: self.audio.volume is not None or self.audio.mic_muted is not None),
             item(lambda _: self._line_updated(), None, enabled=False),
             pystray.Menu.SEPARATOR,
             item(lambda _: self._widget_label(), lambda: self._ui(self.widget.toggle_visible),
@@ -220,6 +225,14 @@ class TrayApp:
         note = ", inicial: aún midiendo" if self.estimator.using_default else ""
         return f"Tiempo restante: {format_remaining(s.remaining_s)}  ({rate:.1f} %/h{note})"
 
+    def _line_audio(self) -> str:
+        a, parts = self.audio, []
+        if a.mic_muted is not None:
+            parts.append("Micrófono: " + ("silenciado" if a.mic_muted else "abierto"))
+        if a.volume is not None:
+            parts.append("Volumen: " + ("silenciado" if a.speaker_muted else f"{a.volume} %"))
+        return " · ".join(parts)
+
     def _line_updated(self) -> str:
         if not self.status:
             return "Actualizado: —"
@@ -237,6 +250,8 @@ class TrayApp:
                 tip += f" · lleno en {format_remaining(s.full_in_s)}"
         elif s.headset_on:
             tip += f" · antes de conectar: {self._last_known()}"
+        if s.headset_on and self.audio.mic_muted:
+            tip += " · mic silenciado"
         return tip[:127]
 
     # --- acciones
@@ -483,6 +498,13 @@ class TrayApp:
         self.icon.title = self._tooltip(s)
         self.icon.update_menu()
 
+    def _on_audio(self, a: AudioState) -> None:
+        self.audio = a
+        self.widget.set_audio(a)
+        if self.status is not None:
+            self.icon.title = self._tooltip(self.status)
+        self.icon.update_menu()
+
     def _pump(self) -> None:
         try:
             while True:
@@ -500,6 +522,7 @@ class TrayApp:
             icon.visible = True
         self.icon.run_detached(setup)
         threading.Thread(target=self.monitor.run, args=(self._stop,), daemon=True).start()
+        threading.Thread(target=self.audio_watcher.run, args=(self._stop,), daemon=True).start()
         self.hotkey.start()
         if self.hotkey.wait_ready() is False:
             self.root.after(3000, lambda: self._notify(

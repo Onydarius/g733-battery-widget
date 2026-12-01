@@ -17,6 +17,7 @@ from typing import Callable, Optional
 
 from g733battery.ui import theme, winutil
 from g733battery.core.estimator import format_remaining
+from g733battery.device.audio import AudioState
 from g733battery.device.g733 import Status
 
 DEVICE_NAME = theme.DEVICE
@@ -42,6 +43,31 @@ def _point_on_a_monitor(x: int, y: int) -> bool:
         return bool(ctypes.windll.user32.MonitorFromPoint(POINT(x, y), 0))  # MONITOR_DEFAULTTONULL
     except Exception:
         return True
+
+
+def _draw_speaker(c: tk.Canvas, x: float, y: float, k: float, color: str, muted: bool) -> None:
+    """Altavoz de ~10 px (× escala) centrado en (x, y); con aspa si está silenciado."""
+    c.create_polygon(x - 5 * k, y - 2 * k, x - 2.5 * k, y - 2 * k, x + 1 * k, y - 5 * k,
+                     x + 1 * k, y + 5 * k, x - 2.5 * k, y + 2 * k, x - 5 * k, y + 2 * k, fill=color, outline="")
+    w = max(1, round(1.2 * k))
+    if muted:
+        c.create_line(x + 2.5 * k, y - 2.5 * k, x + 7 * k, y + 2.5 * k, fill=color, width=w)
+        c.create_line(x + 2.5 * k, y + 2.5 * k, x + 7 * k, y - 2.5 * k, fill=color, width=w)
+    else:
+        c.create_arc(x - 2 * k, y - 4 * k, x + 5 * k, y + 4 * k, start=-50, extent=100,
+                     style="arc", outline=color, width=w)
+
+
+def _draw_mic(c: tk.Canvas, x: float, y: float, k: float, color: str, muted: bool) -> None:
+    """Micrófono de ~12 px (× escala) centrado en (x, y); tachado si está silenciado."""
+    w = max(1, round(1.2 * k))
+    c.create_line(x, y - 4.5 * k, x, y - 0.5 * k, fill=color, width=max(2, round(3.5 * k)), capstyle="round")
+    c.create_arc(x - 4 * k, y - 5 * k, x + 4 * k, y + 2.5 * k, start=180, extent=180,
+                 style="arc", outline=color, width=w)
+    c.create_line(x, y + 2.5 * k, x, y + 5 * k, fill=color, width=w)
+    c.create_line(x - 2.5 * k, y + 5 * k, x + 2.5 * k, y + 5 * k, fill=color, width=w)
+    if muted:
+        c.create_line(x - 5 * k, y - 6 * k, x + 5 * k, y + 6 * k, fill=color, width=max(2, round(1.6 * k)))
 
 
 def _round_corners(hwnd: int) -> None:
@@ -74,6 +100,7 @@ class BatteryWidget:
         self._flash_steps = 0
         self._force_until = 0.0
         self.status: Optional[Status] = None
+        self.audio: Optional[AudioState] = None
         w = settings.setdefault("widget", {})
         w.setdefault("visible", True)
         w.setdefault("topmost", True)
@@ -116,7 +143,8 @@ class BatteryWidget:
 
     def _apply_size(self) -> None:
         if self.cfg["compact"]:
-            self.w, self.h = int(200 * self.scale), int(34 * self.scale)
+            # con indicadores de audio hace falta sitio entre el % y el estado
+            self.w, self.h = int((255 if self._has_audio else 200) * self.scale), int(34 * self.scale)
         else:
             self.w, self.h = int(250 * self.scale), int(84 * self.scale)
         self.canvas.config(width=self.w, height=self.h)
@@ -238,6 +266,19 @@ class BatteryWidget:
         self.status = s
         self.redraw()
 
+    @property
+    def _has_audio(self) -> bool:
+        a = self.audio
+        return a is not None and (a.volume is not None or a.mic_muted is not None)
+
+    def set_audio(self, a: AudioState) -> None:
+        had = self._has_audio
+        self.audio = a
+        if had != self._has_audio:
+            self._apply_size()          # cambia el ancho del modo compacto (y redibuja)
+        else:
+            self.redraw()
+
     def _tick(self) -> None:
         """Cada segundo: detectar juego a pantalla completa y reafirmar "siempre encima"."""
         try:
@@ -292,9 +333,28 @@ class BatteryWidget:
         else:
             r = 5 * k
             c.create_oval(x - r, cy - r, x + r, cy + r, fill=color, outline=color)
-        c.create_text(x + 12 * k, cy, text=big, anchor="w", fill=FG, font=(theme.FONT_SEMIBOLD, int(15 * k)))
+        big_id = c.create_text(x + 12 * k, cy, text=big, anchor="w", fill=FG,
+                               font=(theme.FONT_SEMIBOLD, int(15 * k)))
+        if self._has_audio:
+            self._draw_audio(max(80 * k, c.bbox(big_id)[2] + 8 * k), cy, k, font_px=8)
+            state = state.removeprefix(f"{DEVICE_NAME} · ")     # sin sitio para el nombre
         c.create_text(self.w - 10 * k, cy, text=state, anchor="e",
                       fill=MUTED, font=(theme.FONT, int(9 * k)))
+
+    def _draw_audio(self, x: float, cy: float, k: float, font_px: float) -> None:
+        """Altavoz + volumen de Windows y micrófono (rojo y tachado si está silenciado), desde x."""
+        a, c = self.audio, self.canvas
+        if a.volume is not None:
+            col = RED if a.speaker_muted else MUTED
+            _draw_speaker(c, x + 5 * k, cy, k, col, a.speaker_muted)
+            if a.speaker_muted:
+                x += 16 * k
+            else:
+                t = c.create_text(x + 12 * k, cy, text=f"{a.volume}%", anchor="w", fill=MUTED,
+                                  font=(theme.FONT, int(font_px * k)))
+                x = c.bbox(t)[2] + 6 * k
+        if a.mic_muted is not None:
+            _draw_mic(c, x + 5 * k, cy, k, RED if a.mic_muted else MUTED, a.mic_muted)
 
     def redraw(self) -> None:
         self.canvas.delete("all")
@@ -389,3 +449,5 @@ class BatteryWidget:
                       font=(theme.FONT, int(9 * k)))
         c.create_text(self.w - 8 * k, 7 * k, text=f"{DEVICE_NAME} · {when}" if when else DEVICE_NAME, anchor="ne",
                       fill=MUTED, font=(theme.FONT, int(7.5 * k)))
+        if self._has_audio:
+            self._draw_audio(pad - 2 * k, 13 * k, k, font_px=7.5)      # arriba a la izquierda
