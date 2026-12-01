@@ -145,7 +145,8 @@ class TrayApp:
         self._stop = threading.Event()
         self._queue: queue.Queue = queue.Queue()   # todo lo de UI se procesa en el hilo de Tk
         self.monitor = Monitor(lambda s: self._queue.put(s))
-        self.audio = AudioState()
+        self.audio = AudioState()               # lo que dice Windows
+        self._audio_shown = AudioState()        # lo que se muestra (sin micro si no hay G HUB)
         self.audio_watcher = AudioWatcher(lambda a: self._ui(lambda: self._on_audio(a)))
         self.root = tk.Tk()
         self._history_win: HistoryWindow | None = None    # antes del widget: su _tick lo consulta
@@ -232,9 +233,11 @@ class TrayApp:
         return f"Tiempo restante: {format_remaining(s.remaining_s)}  ({rate:.1f} %/h{note})"
 
     def _line_audio(self) -> str:
-        a, parts = self.audio, []
+        a, parts = self._audio_shown, []
         if a.mic_muted is not None:
             parts.append("Micrófono: " + ("silenciado" if a.mic_muted else "abierto"))
+        elif self.audio.mic_muted is not None:
+            parts.append("Micrófono: — (sin G HUB no se ve el botón de mute)")
         if a.volume is not None:
             parts.append("Volumen: " + ("silenciado" if a.speaker_muted else f"{a.volume} %"))
         return " · ".join(parts)
@@ -256,7 +259,7 @@ class TrayApp:
                 tip += f" · lleno en {format_remaining(s.full_in_s)}"
         elif s.headset_on:
             tip += f" · antes de conectar: {self._last_known()}"
-        if s.headset_on and self.audio.mic_muted:
+        if s.headset_on and self._audio_shown.mic_muted:
             tip += " · mic silenciado"
         return tip[:127]
 
@@ -519,6 +522,8 @@ class TrayApp:
         save_settings(self.settings)
 
     def _refresh_ui(self, s: Status) -> None:
+        if (self._audio_shown.mic_muted is None) == self._mic_reliable and self.audio.mic_muted is not None:
+            self._apply_audio()                 # G HUB se abrió o se cerró
         if s.percent is not None and s.percent != self.settings.get("last_percent"):
             self.settings["last_percent"] = s.percent
             save_settings(self.settings)
@@ -554,8 +559,21 @@ class TrayApp:
     def _on_audio(self, a: AudioState) -> None:
         old = self.audio.mic_muted
         if old is not None and a.mic_muted is not None and old != a.mic_muted:
-            self._mic_osd(a.mic_muted)
+            self._mic_osd(a.mic_muted)       # cambio real en Windows (G HUB, Discord, mezclador...)
         self.audio = a
+        self._apply_audio()
+
+    @property
+    def _mic_reliable(self) -> bool:
+        """Sin G HUB el botón de mute silencia dentro del headset y Windows no se entera:
+        el mute de Windows no diría la verdad sobre el botón."""
+        return self.monitor.ghub_active
+
+    def _apply_audio(self) -> None:
+        a = self.audio
+        if not self._mic_reliable:
+            a = AudioState(a.volume, a.speaker_muted, None)       # ocultar el micrófono
+        self._audio_shown = a
         self.widget.set_audio(a)
         if self.status is not None:
             self.icon.title = self._tooltip(self.status)

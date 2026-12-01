@@ -29,12 +29,14 @@ Habla directamente con el receptor LIGHTSPEED (HID++ 2.0) y **no interfiere con 
   en pantalla completa, pero el sonido y el parpadeo se notan.
 - **Historial** con gráficas de nivel y ritmo de descarga, autonomía media y tendencia.
 - **Modo «solo al jugar»** y **atajo global** (Ctrl+Alt+B).
-- **Compatible con G HUB**: si está abierto solo escucha las lecturas que G HUB ya pide; si no, pregunta cada 90 s.
+- **Funciona con o sin G HUB**: si está abierto solo escucha las lecturas que G HUB ya pide (y usa su % como
+  referencia); si no, pregunta ella misma cada 90 s. Sin G HUB lo único que no se ve es el **botón de mute**: el
+  headset silencia el micrófono por dentro sin avisar a Windows, así que la app oculta ese indicador.
 - Sin conexión a Internet, sin cuentas, gratis y de código abierto.
 
 > **English:** Windows tray app and floating widget that shows the battery level of the **Logitech G733** wireless headset.
 > It talks HID++ 2.0 to the LIGHTSPEED receiver and plays nice with G HUB (it only listens to the battery replies G HUB
-> already requests, and queries on its own only when G HUB is not running). Features: smoothed % and time remaining,
+> already requests, and queries on its own only when G HUB is not running, so it also works without G HUB). Features: smoothed % and time remaining,
 > estimated % while charging, always-on-top widget for gaming (with "show only while gaming" and a global hotkey),
 > configurable low-battery alerts with sound, and a history window with discharge-rate trends.
 > The UI is in Spanish. Install: `python -m pip install -r requirements.txt`, then `scripts\iniciar.bat` (or `pythonw -m g733battery` from `src/`).

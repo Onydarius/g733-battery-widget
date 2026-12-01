@@ -211,6 +211,18 @@ class Monitor:
         self._last_query = float("-inf")
         self._pending: Optional[float] = None
         self._fails = 0                   # consultas seguidas sin respuesta
+        # última consulta de batería hecha por G HUB (swId 0x0F). Al arrancar se supone abierto
+        # (lo habitual) hasta que pase GHUB_ACTIVE_S sin verlo.
+        self._ghub_seen = time.monotonic()
+
+    GHUB_SW_ID = 0x0F
+    GHUB_ACTIVE_S = 150.0   # G HUB pregunta cada ~60 s: sin verlo en este rato, no está abierto
+
+    @property
+    def ghub_active(self) -> bool:
+        """¿Está G HUB abierto? (lo vemos consultar la batería). Sin G HUB el botón de mute
+        silencia el micro dentro del headset y Windows no se entera (verificado 2026-12-01)."""
+        return time.monotonic() - self._ghub_seen < self.GHUB_ACTIVE_S
 
     def _open(self) -> bool:
         if self._dev is not None:
@@ -248,6 +260,8 @@ class Monitor:
         # getBatteryInfo (respuesta a G HUB, a nosotros, o evento): función 0, cualquier swId
         if r[2] == self._idx and (func_sw >> 4) == 0:
             self._last_seen = time.monotonic()
+            if (func_sw & 0x0F) == self.GHUB_SW_ID:
+                self._ghub_seen = self._last_seen
             self._pending = None
             self._fails = 0
             self.on_status(_parse_battery(r))
