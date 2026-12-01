@@ -5,14 +5,10 @@ import tkinter as tk
 from typing import Callable
 
 from g733battery.core.alerts import AlertConfig, parse_thresholds
+from g733battery.ui import theme
+from g733battery.ui.theme import FONT, INK, INK2
 
-BG = "#191919"
-CARD = "#222222"
-INK = "#efefef"
-INK2 = "#9c9c9c"
-ERR = "#eb6263"
-ACCENT = "#338ced"
-FONT = "Segoe UI"
+BG, CARD, ERR, ACCENT = theme.PAGE, theme.SURFACE, theme.LOW, theme.BRAND
 
 
 class AlertsWindow:
@@ -21,7 +17,7 @@ class AlertsWindow:
         self.on_save = on_save
         self.on_test = on_test
         self.win = tk.Toplevel(root, bg=BG)
-        self.win.title("G733 — Alertas")
+        self.win.title(f"{theme.APP_TITLE} — Alertas")
         self.win.resizable(False, False)
 
         self.v_low = tk.BooleanVar(value=cfg.low_enabled)
@@ -55,7 +51,7 @@ class AlertsWindow:
 
     def _entry(self, parent: tk.Widget, var: tk.StringVar, width: int) -> tk.Entry:
         e = tk.Entry(parent, textvariable=var, width=width, bg=BG, fg=INK, insertbackground=INK,
-                     relief="flat", font=(FONT, 9), highlightthickness=1, highlightbackground="#3a3a3a",
+                     relief="flat", font=(FONT, 9), highlightthickness=1, highlightbackground=theme.LINE,
                      highlightcolor=ACCENT)
         var.trace_add("write", lambda *_: self._validate())
         return e
@@ -103,9 +99,9 @@ class AlertsWindow:
 
     def _button(self, parent: tk.Widget, text: str, cmd: Callable[[], None], primary: bool = False) -> tk.Button:
         return tk.Button(parent, text=text, command=cmd, relief="flat", padx=14, pady=4, font=(FONT, 9),
-                         bg=ACCENT if primary else "#2c2c2c", fg="white" if primary else INK,
-                         activebackground="#519ced" if primary else "#3a3a3a", activeforeground="white",
-                         disabledforeground="#777777", cursor="hand2")
+                         bg=ACCENT if primary else theme.RAISED, fg="white" if primary else INK,
+                         activebackground=theme.BRAND_HOVER if primary else theme.LINE, activeforeground="white",
+                         disabledforeground=theme.INK3, cursor="hand2")
 
     # --- lógica
     def _read(self) -> tuple[AlertConfig | None, str]:

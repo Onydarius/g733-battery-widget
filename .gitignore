@@ -5,3 +5,5 @@ dist/
 CLAUDE.md
 .claude/
 *.egg-info/
+docs/store.md
+docs/store-ficha.md

@@ -2,8 +2,8 @@
 Ventana "Historial": nivel de batería en el tiempo, ritmo de descarga por sesión y
 tendencia (desgaste). Todo sale de history.csv (ver history.py).
 
-Diseño: tema oscuro como el widget; paleta validada (series #338ced, carga #e76624
-sobre #191919). Un filtro de rango arriba que afecta a todo; tooltip con cruz en la
+Diseño: colores de theme.py (nivel y ritmo en verde de marca, carga en azul, como
+en el widget). Un filtro de rango arriba que afecta a todo; tooltip con cruz en la
 línea y por columna en las barras; pestaña "Tabla" con los mismos datos.
 """
 from __future__ import annotations
@@ -19,17 +19,13 @@ from typing import Callable, Optional
 from g733battery.core import history
 from g733battery.core.estimator import format_remaining
 
-# --- paleta (oscuro) -------------------------------------------------------
-SURFACE = "#191919"
-PAGE = "#0b0b0b"
-INK = "#efefef"
-INK2 = "#9c9c9c"
-GRID = "#303030"
-AXIS = "#474747"
-SERIES = "#338ced"          # nivel / ritmo
-SERIES_HOVER = "#519ced"
-CHARGE = "#e76624"          # periodos de carga (como franja suave)
-FONT = "Segoe UI"
+# --- paleta: theme.py -----------------------------------------------------
+from g733battery.ui import theme  # noqa: E402
+from g733battery.ui.theme import AXIS, CHARGE, FONT, INK, INK2, PAGE, SURFACE  # noqa: E402
+
+GRID = theme.LINE
+SERIES = theme.BRAND          # nivel / ritmo
+SERIES_HOVER = theme.BRAND_HOVER
 
 RANGES = [("24 h", 24 * 3600), ("7 días", 7 * 86400), ("30 días", 30 * 86400), ("Todo", None)]
 
@@ -118,7 +114,7 @@ class Chart:
         for it in items:
             cx, cy = c.coords(it)
             c.coords(it, tx + pad + cx, ty + pad + cy)
-        bg = c.create_rectangle(tx, ty, tx + tw, ty + th, fill="#242424", outline=AXIS, tags="tip")
+        bg = c.create_rectangle(tx, ty, tx + tw, ty + th, fill=theme.RAISED, outline=AXIS, tags="tip")
         c.tag_lower(bg, items[0])
 
 
@@ -256,7 +252,7 @@ class HistoryWindow:
         self.range_idx = settings.get("history_range", 1)
         self.view = "charts"
         self.win = tk.Toplevel(root, bg=PAGE)
-        self.win.title("G733 — Historial de batería")
+        self.win.title(f"{theme.APP_TITLE} — Historial")
         self.win.geometry("880x660")
         self.win.minsize(640, 520)
         self._style()
@@ -270,9 +266,9 @@ class HistoryWindow:
         st.theme_use("clam")
         st.configure("H.Treeview", background=SURFACE, fieldbackground=SURFACE, foreground=INK,
                      rowheight=22, borderwidth=0, font=(FONT, 9))
-        st.configure("H.Treeview.Heading", background="#242424", foreground=INK2, relief="flat", font=(FONT, 9))
-        st.map("H.Treeview", background=[("selected", "#2a3a50")])
-        st.map("H.Treeview.Heading", background=[("active", "#2a2a2a")])
+        st.configure("H.Treeview.Heading", background=theme.RAISED, foreground=INK2, relief="flat", font=(FONT, 9))
+        st.map("H.Treeview", background=[("selected", theme.LINE)])
+        st.map("H.Treeview.Heading", background=[("active", theme.LINE)])
 
     def _button(self, parent: tk.Widget, text: str, cmd: Callable[[], None]) -> tk.Label:
         b = tk.Label(parent, text=text, bg=PAGE, fg=INK2, font=(FONT, 9), padx=10, pady=4, cursor="hand2")

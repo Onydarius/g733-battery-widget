@@ -23,6 +23,8 @@ from xml.sax.saxutils import escape
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]   # raíz del repo
+sys.path.insert(0, str(ROOT / "src"))
+from g733battery.ui import theme  # noqa: E402
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 ICON = BUILD / "G733Battery.ico"
@@ -47,11 +49,13 @@ def draw_app_icon(size: int = 256) -> Image.Image:
     def box(x0, y0, x1, y1):
         return (x0 * s, y0 * s, x1 * s, y1 * s)
 
-    d.rounded_rectangle(box(8, 8, 248, 248), radius=48 * s, fill=(30, 31, 34, 255))
-    # cuerpo y borne de la batería
-    d.rounded_rectangle(box(44, 84, 196, 172), radius=14 * s, outline=(242, 243, 245, 255), width=round(12 * s))
-    d.rounded_rectangle(box(196, 108, 216, 148), radius=6 * s, fill=(242, 243, 245, 255))
-    d.rounded_rectangle(box(62, 102, 150, 154), radius=6 * s, fill=(46, 170, 80, 255))
+    ink, brand = theme.rgba(theme.INK), theme.rgba(theme.BRAND)
+    d.rounded_rectangle(box(8, 8, 248, 248), radius=56 * s, fill=theme.rgba(theme.SURFACE),
+                        outline=theme.rgba(theme.LINE), width=max(1, round(3 * s)))
+    # cuerpo y borne de la batería, centrados
+    d.rounded_rectangle(box(40, 86, 200, 170), radius=16 * s, outline=ink, width=round(12 * s))
+    d.rounded_rectangle(box(200, 110, 218, 146), radius=6 * s, fill=ink)
+    d.rounded_rectangle(box(58, 104, 150, 152), radius=7 * s, fill=brand)
     return img
 
 

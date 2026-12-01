@@ -1,10 +1,36 @@
-# G733 Battery Tracker
+<p align="center">
+  <img src="docs/img/banner.png" alt="Battery Widget for G733" width="100%">
+</p>
 
-[![Tests](https://github.com/Onydarius/g733-battery-widget/actions/workflows/tests.yml/badge.svg)](https://github.com/Onydarius/g733-battery-widget/actions/workflows/tests.yml)
-[![Release](https://img.shields.io/github/v/release/Onydarius/g733-battery-widget)](https://github.com/Onydarius/g733-battery-widget/releases/latest)
+<p align="center">
+  <a href="https://github.com/Onydarius/g733-battery-widget/actions/workflows/tests.yml"><img src="https://github.com/Onydarius/g733-battery-widget/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/Onydarius/g733-battery-widget/releases/latest"><img src="https://img.shields.io/github/v/release/Onydarius/g733-battery-widget?color=2eaa50" alt="Release"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1a1d23" alt="Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-1a1d23" alt="MIT"></a>
+</p>
 
-App de bandeja del sistema (Windows) para ver la batería y el estado del headset **Logitech G733**.
-Habla directamente con el receptor LIGHTSPEED vía HID++ 2.0. Si G HUB está abierto, **solo escucha** las lecturas de batería que G HUB ya pide (cada ~60 s) y no envía nada; si G HUB no está, pregunta ella misma cada 90 s.
+# Battery Widget for G733
+
+Batería y estado de tus audífonos **Logitech G733** en la bandeja de Windows y en un widget flotante,
+con tiempo restante, alertas que se notan incluso jugando a pantalla completa, e historial.
+Habla directamente con el receptor LIGHTSPEED (HID++ 2.0) y **no interfiere con G HUB**.
+
+<p align="center">
+  <img src="docs/img/1-portada.png" alt="Widget normal y compacto" width="49%">
+  <img src="docs/img/2-estados.png" alt="Estados del widget" width="49%">
+  <img src="docs/img/3-historial.png" alt="Historial" width="49%">
+  <img src="docs/img/4-alertas.png" alt="Alertas" width="49%">
+</p>
+
+## Características
+- **% de batería y tiempo restante** en la bandeja y en un widget siempre encima (normal o compacto).
+- **% estimado mientras carga**: el G733 no lo informa, la app lo calcula con el tiempo de carga.
+- **Alertas de batería baja** con umbrales, repetición, sonido y widget en rojo: Windows oculta las notificaciones
+  en pantalla completa, pero el sonido y el parpadeo se notan.
+- **Historial** con gráficas de nivel y ritmo de descarga, autonomía media y tendencia.
+- **Modo «solo al jugar»** y **atajo global** (Ctrl+Alt+B).
+- **Compatible con G HUB**: si está abierto solo escucha las lecturas que G HUB ya pide; si no, pregunta cada 90 s.
+- Sin conexión a Internet, sin cuentas, gratis y de código abierto.
 
 > **English:** Windows tray app and floating widget that shows the battery level of the **Logitech G733** wireless headset.
 > It talks HID++ 2.0 to the LIGHTSPEED receiver and plays nice with G HUB (it only listens to the battery replies G HUB
@@ -17,25 +43,19 @@ Habla directamente con el receptor LIGHTSPEED vía HID++ 2.0. Si G HUB está abi
 > *Unofficial project, not affiliated with or endorsed by Logitech.*
 
 ## Instalación
+Requisitos: Windows 10 u 11 y los audífonos Logitech G733 con su receptor USB. G HUB es opcional.
 
-### Opción A: .exe
-> **Ojo con Smart App Control** (Windows 11, *Seguridad de Windows → Control de aplicaciones y del explorador*):
-> si está activado, bloquea los .exe sin firma y sin reputación, y cada compilación es un archivo nuevo.
-> En ese caso usa la opción B (Python está firmado y no se bloquea).
+### Microsoft Store (próximamente)
+Está en revisión. Será la forma más sencilla: sin avisos de seguridad y con actualizaciones automáticas.
 
-Descárgalo de [Releases](https://github.com/Onydarius/g733-battery-widget/releases/latest)
-(Windows SmartScreen avisará de que es un programa desconocido: *Más información → Ejecutar de todas formas*), o genéralo tú:
-```powershell
-python -m pip install -r requirements.txt pyinstaller
-python scripts/build.py
-```
-Genera `dist\G733Battery.exe` (un solo archivo, ~19 MB, no necesita Python instalado). Cópialo donde quieras y ábrelo.
-- *Iniciar con Windows* está en el menú del icono.
-- Datos en `%LOCALAPPDATA%\G733Battery\`.
-- Paquete para Microsoft Store: `python scripts/build.py --msix` (ver [docs/store.md](docs/store.md)).
+### .exe
+Descarga `G733Battery.exe` de [Releases](https://github.com/Onydarius/g733-battery-widget/releases/latest) y ábrelo; no necesita Python.
+- Windows SmartScreen avisará de que es un programa desconocido: *Más información → Ejecutar de todas formas*.
+- Si tienes **Smart App Control** activado (Windows 11), bloquea los .exe sin firma: usa la opción como script.
+- *Iniciar con Windows* está en el menú del icono. Datos en `%LOCALAPPDATA%\G733Battery\`.
 - Windows esconde los iconos nuevos de la bandeja: arrástralo desde la flecha **^** a la barra si lo quieres siempre visible.
 
-### Opción B: como script (recomendada con Smart App Control activado)
+### Como script (Python 3.10+)
 ```powershell
 python -m pip install -r requirements.txt
 ```
@@ -44,6 +64,16 @@ python -m pip install -r requirements.txt
 - También se puede instalar como paquete: `python -m pip install -e .` → comandos `g733battery` y `g733battery-estado`.
 - Datos en `data\` en la raíz del repo (el Python de Microsoft Store redirige en secreto AppData y el registro).
 
+### Compilar
+```powershell
+python -m pip install -r requirements.txt pyinstaller
+python scripts/build.py          # dist\G733Battery.exe (un solo archivo, ~19 MB)
+python scripts/build.py --msix   # paquete MSIX (necesita el Windows SDK)
+python scripts/capturas.py       # imágenes del README (docs/img) y de la Store
+python -m unittest discover -s tests
+```
+Al subir una etiqueta `vX.Y.Z`, GitHub Actions compila el .exe, crea la release y genera el .msix.
+
 ### Consulta rápida (CLI)
 Desde `src\`: `python -m g733battery estado` o `python -m g733battery estado --json`.
 
@@ -51,7 +81,7 @@ Desde `src\`: `python -m g733battery estado` o `python -m g733battery estado --j
 | Color | Significado |
 |---|---|
 | Verde | > 40 % |
-| Amarillo | 21–40 % |
+| Ámbar | 21–40 % |
 | Rojo | ≤ 20 % |
 | Azul + rayo | Cargando (sin %: con el cable puesto el voltaje no indica el nivel real) |
 | Gris `--` | Headset apagado / fuera de alcance |
@@ -145,10 +175,13 @@ src/g733battery/
     alerts.py      alertas de batería baja
     history.py     análisis de history.csv
   ui/              Tk y Win32
+    theme.py       identidad visual: nombre, paleta y tipografía (todo sale de aquí)
     widget.py  alerts_window.py  history_window.py  winutil.py
-scripts/           iniciar.bat, instalar_inicio.bat, quitar_inicio.bat, build.py (.exe / --msix)
-packaging/         AppxManifest.xml y store.json (identidad de la Store) para el .msix
+scripts/           iniciar.bat, instalar_inicio.bat, quitar_inicio.bat, build.py (.exe / --msix),
+                   capturas.py (capturas y logotipos de la Store, imágenes del README)
+packaging/         AppxManifest.xml y store.json (identidad del paquete) para el .msix
 tests/
+docs/              política de privacidad e imágenes del README (docs/img)
 data/              datos en modo script (ignorado por git)
 ```
 

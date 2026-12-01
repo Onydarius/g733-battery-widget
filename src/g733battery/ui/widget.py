@@ -15,18 +15,16 @@ import tkinter as tk
 from datetime import datetime
 from typing import Callable, Optional
 
-from g733battery.ui import winutil
+from g733battery.ui import theme, winutil
 from g733battery.core.estimator import format_remaining
 from g733battery.device.g733 import Status
 
-DEVICE_NAME = "G733"
+DEVICE_NAME = theme.DEVICE
 HIDE_AFTER_S = 3        # en "solo al jugar": segundos sin pantalla completa antes de ocultar
 FLASH_S = 10            # duración del parpadeo rojo de una alerta
 
-BG = "#1e1f22"
-FG = "#f2f3f5"
-MUTED = "#a0a4ab"
-GREEN, YELLOW, RED, BLUE, GREY = "#2eaa50", "#e6aa14", "#dc322f", "#1e88e5", "#6e6e6e"
+BG, FG, MUTED = theme.SURFACE, theme.INK, theme.INK2
+RED, BLUE, GREY = theme.LOW, theme.CHARGE, theme.OFF
 
 
 def level_color(s: Optional[Status]) -> str:
@@ -34,8 +32,7 @@ def level_color(s: Optional[Status]) -> str:
         return GREY
     if s.charging and not s.full:
         return BLUE
-    p = s.percent or 0
-    return GREEN if p > 40 else YELLOW if p > 20 else RED
+    return theme.level_color(s.percent or 0)
 
 
 def _point_on_a_monitor(x: int, y: int) -> bool:
@@ -86,7 +83,7 @@ class BatteryWidget:
         w.setdefault("auto", False)                  # mostrar solo con una app a pantalla completa
         self.cfg = w
 
-        root.title("G733 Battery")
+        root.title(theme.APP_TITLE)
         root.overrideredirect(True)          # sin bordes ni botón en la barra de tareas
         root.configure(bg=BG)
         root.attributes("-topmost", w["topmost"])
@@ -290,13 +287,13 @@ class BatteryWidget:
         if s is not None and s.headset_on and s.charging and not s.full:
             u = 0.62 * k
             bolt = [(2, -14), (-9, 2), (-1, 2), (-3, 14), (9, -3), (1, -3), (4, -14)]
-            c.create_polygon([v for bx, by in bolt for v in (x + bx * u, cy + by * u)], fill="#ffeb3b", outline="")
+            c.create_polygon([v for bx, by in bolt for v in (x + bx * u, cy + by * u)], fill=theme.BOLT, outline="")
         else:
             r = 5 * k
             c.create_oval(x - r, cy - r, x + r, cy + r, fill=color, outline=color)
-        c.create_text(x + 12 * k, cy, text=big, anchor="w", fill=FG, font=("Segoe UI Semibold", int(15 * k)))
+        c.create_text(x + 12 * k, cy, text=big, anchor="w", fill=FG, font=(theme.FONT_SEMIBOLD, int(15 * k)))
         c.create_text(self.w - 10 * k, cy, text=state, anchor="e",
-                      fill=MUTED, font=("Segoe UI", int(9 * k)))
+                      fill=MUTED, font=(theme.FONT, int(9 * k)))
 
     def redraw(self) -> None:
         self.canvas.delete("all")
@@ -354,7 +351,7 @@ class BatteryWidget:
         if s is not None and s.headset_on and s.charging and not s.full:
             cx, cy, u = bx + bw / 2, by + bh / 2, 0.9 * k
             bolt = [(2, -14), (-9, 2), (-1, 2), (-3, 14), (9, -3), (1, -3), (4, -14)]
-            c.create_polygon([v for x, y in bolt for v in (cx + x * u, cy + y * u)], fill="#ffeb3b", outline="")
+            c.create_polygon([v for x, y in bolt for v in (cx + x * u, cy + y * u)], fill=theme.BOLT, outline="")
 
         # textos
         tx = bx + bw + 20 * k
@@ -378,12 +375,12 @@ class BatteryWidget:
 
         big_size = int((30 if len(big) <= 4 else 18) * k)
         c.create_text(tx, self.h / 2 - 9 * k, text=big, anchor="w", fill=FG,
-                      font=("Segoe UI Semibold", big_size))
+                      font=(theme.FONT_SEMIBOLD, big_size))
         when = ""
         if s is not None:
             mins = int((datetime.now().timestamp() - s.timestamp) // 60)
             when = "ahora" if mins < 1 else f"hace {mins} min"
         c.create_text(tx, self.h / 2 + 18 * k, text=small, anchor="w", fill=MUTED,
-                      font=("Segoe UI", int(9 * k)))
-        c.create_text(self.w - 8 * k, 7 * k, text=f"G733 · {when}" if when else "G733", anchor="ne",
-                      fill=MUTED, font=("Segoe UI", int(7.5 * k)))
+                      font=(theme.FONT, int(9 * k)))
+        c.create_text(self.w - 8 * k, 7 * k, text=f"{DEVICE_NAME} · {when}" if when else DEVICE_NAME, anchor="ne",
+                      fill=MUTED, font=(theme.FONT, int(7.5 * k)))

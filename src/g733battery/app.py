@@ -38,6 +38,7 @@ from g733battery.ui.alerts_window import AlertsWindow
 from g733battery.ui.history_window import HistoryWindow
 from g733battery.ui.winutil import GlobalHotkey, format_hotkey, toplevel_hwnd
 from g733battery.paths import APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, PACKAGED, SETTINGS_FILE
+from g733battery.ui import theme
 from g733battery.ui.widget import BatteryWidget
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -98,17 +99,17 @@ def make_icon(s: Status | None) -> Image.Image:
     charging = s is not None and s.headset_on and s.charging and not s.full
     if charging and s.charge_percent is None:
         # cargando sin dato de G HUB: el voltaje no dice el nivel real -> solo un rayo grande
-        d.rounded_rectangle((0, 0, size - 1, size - 1), radius=12, fill=(30, 136, 229, 255))
+        d.rounded_rectangle((0, 0, size - 1, size - 1), radius=12, fill=theme.rgba(theme.CHARGE))
         bolt = [(38, 4), (14, 36), (30, 36), (24, 60), (50, 26), (34, 26), (42, 4)]
-        d.polygon(bolt, fill=(255, 235, 59, 255))
+        d.polygon(bolt, fill=theme.rgba(theme.BOLT))
         return img
 
     if charging:
-        color, text = (30, 136, 229, 255), str(s.charge_percent)    # azul = cargando
+        color, text = theme.rgba(theme.CHARGE), str(s.charge_percent)    # azul = cargando
     elif pct is None:
-        color, text = (110, 110, 110, 255), "--" if (s is None or s.receiver) else "×"
+        color, text = theme.rgba(theme.OFF), "--" if (s is None or s.receiver) else "×"
     else:
-        color = (46, 170, 80, 255) if pct > 40 else (230, 170, 20, 255) if pct > 20 else (220, 50, 47, 255)
+        color = theme.rgba(theme.level_color(pct))
         text = str(pct)
 
     d.rounded_rectangle((0, 0, size - 1, size - 1), radius=12, fill=color)
@@ -145,7 +146,7 @@ class TrayApp:
         if cs and time.time() - cs[0] < CHARGE_RESUME_MAX_S:     # la app se reinició cargando
             self.charge_est.resume(cs[0], cs[1])
         self.hotkey = GlobalHotkey(self.settings["hotkey"], lambda: self._ui(self.widget.toggle_visible))
-        self.icon = pystray.Icon(APP_NAME, make_icon(None), "G733 — iniciando…", menu=self._menu())
+        self.icon = pystray.Icon(APP_NAME, make_icon(None), f"{theme.APP_TITLE} — iniciando…", menu=self._menu())
 
     def _ui(self, fn) -> None:
         """Ejecuta fn en el hilo de Tk (los menús de pystray corren en otro hilo)."""
