@@ -307,7 +307,8 @@ def read_once(timeout: float = 12.0) -> Status:
 
 def main() -> None:
     try:   # calibración aprendida de G HUB por la app de bandeja
-        cal = json.loads((Path(__file__).resolve().parent / "data" / "calibration.json").read_text("utf-8"))
+        from paths import CALIBRATION_FILE
+        cal = json.loads(CALIBRATION_FILE.read_text("utf-8-sig"))
         LEARNED_POINTS.update({int(k): int(v) for k, v in cal.items()})
     except Exception:
         pass

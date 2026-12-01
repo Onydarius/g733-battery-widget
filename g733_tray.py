@@ -21,6 +21,7 @@ import queue
 import sys
 import threading
 import tkinter as tk
+import winreg
 from datetime import datetime
 from pathlib import Path
 
@@ -30,16 +31,11 @@ from PIL import Image, ImageDraw, ImageFont
 import g733
 from estimator import BatteryEstimator, format_remaining
 from g733 import Monitor, Status, read_ghub_battery
+from paths import APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, SETTINGS_FILE
 from widget import BatteryWidget
 
-APP_NAME = "G733Battery"
 LOW_THRESHOLDS = (20, 10)
-# Junto al script: el Python de Microsoft Store redirige en secreto lo que se
-# escribe en %LOCALAPPDATA%, así que evitamos AppData.
-DATA_DIR = Path(__file__).resolve().parent / "data"
-SETTINGS_FILE = DATA_DIR / "settings.json"
-HISTORY_FILE = DATA_DIR / "history.csv"
-CALIBRATION_FILE = DATA_DIR / "calibration.json"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 GHUB_MATCH_MV = 10          # tolerancia para aceptar el % de G HUB como de esta lectura
 GHUB_MAX_AGE_S = 300
 GHUB_CHARGE_COOLDOWN_S = 120  # s tras un evento de carga en que no se confía en G HUB
@@ -147,6 +143,9 @@ class TrayApp:
             item("Actualizar ahora", lambda: self.monitor.refresh.set()),
             item("Notificaciones", self._toggle("notifications"), checked=lambda _: self.settings["notifications"]),
             item("Guardar historial", self._toggle("history"), checked=lambda _: self.settings["history"]),
+            # solo en el .exe: con el Python de Store el registro se redirige en secreto
+            item("Iniciar con Windows", lambda: set_startup(not startup_enabled()),
+                 checked=lambda _: startup_enabled(), visible=FROZEN),
             item("Abrir carpeta de datos", self._open_data),
             pystray.Menu.SEPARATOR,
             item("Salir", self._quit),
@@ -340,6 +339,25 @@ class TrayApp:
         self._stop.set()
         self.estimator.close()     # guarda el ritmo de descarga del tramo actual
         self.icon.stop()
+
+
+def startup_enabled() -> bool:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            return winreg.QueryValueEx(k, APP_NAME)[0] == f'"{sys.executable}"'
+    except OSError:
+        return False
+
+
+def set_startup(enabled: bool) -> None:
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+        if enabled:
+            winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, f'"{sys.executable}"')
+        else:
+            try:
+                winreg.DeleteValue(k, APP_NAME)
+            except OSError:
+                pass
 
 
 def single_instance() -> bool:

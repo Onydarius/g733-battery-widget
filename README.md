@@ -5,14 +5,26 @@ Habla directamente con el receptor LIGHTSPEED vía HID++ 2.0. Si G HUB está abi
 
 ## Instalación
 
+### Opción A: .exe (recomendada)
+```powershell
+python -m pip install -r requirements.txt pyinstaller
+python build.py
+```
+Genera `dist\G733Battery.exe` (un solo archivo, ~19 MB, no necesita Python instalado). Cópialo donde quieras y ábrelo.
+- *Iniciar con Windows* está en el menú del icono.
+- Datos en `%LOCALAPPDATA%\G733Battery\`.
+- Windows esconde los iconos nuevos de la bandeja: arrástralo desde la flecha **^** a la barra si lo quieres siempre visible.
+
+### Opción B: como script
 ```powershell
 python -m pip install -r requirements.txt
 ```
-
-## Uso
-
 - **App de bandeja:** doble clic en `iniciar.bat` (o `pythonw g733_tray.py`).
-- **Consulta rápida:** `python g733.py` o `python g733.py --json`.
+- **Iniciar con Windows:** `instalar_inicio.bat` / `quitar_inicio.bat`.
+- Datos en `data\` junto al código (el Python de Microsoft Store redirige en secreto AppData y el registro).
+
+### Consulta rápida (CLI)
+`python g733.py` o `python g733.py --json`.
 
 ### Icono
 | Color | Significado |
@@ -36,11 +48,10 @@ Ventana pequeña, sin bordes y siempre encima, para dejarla en otro monitor mien
 Estado, batería, voltaje y hora de la última lectura · Actualizar ahora (o doble clic) ·
 Notificaciones · Guardar historial · Abrir carpeta de datos · Salir.
 
-**Iniciar con Windows:** ejecuta `instalar_inicio.bat` (y `quitar_inicio.bat` para deshacerlo).
 
 Notificaciones: batería baja (20 % y 10 %), headset encendido/apagado, inicio de carga y carga completa.
 
-Datos en la carpeta `data/` del proyecto (`settings.json`, `history.csv`). No se usa AppData porque el Python de Microsoft Store lo redirige a una carpeta oculta.
+Archivos de datos: `settings.json`, `history.csv`, `calibration.json` (ubicación según la opción de instalación).
 
 ## Cómo funciona
 1. Busca el receptor (VID `046D`, PID `0AB5`/`0AFE`), interfaz HID con usage page `FF43`.
