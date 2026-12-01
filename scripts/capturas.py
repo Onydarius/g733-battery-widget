@@ -28,11 +28,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from build import draw_app_icon                          # noqa: E402
 from g733battery.core.alerts import AlertConfig          # noqa: E402
+from g733battery.device.audio import AudioState          # noqa: E402
 from g733battery.device.g733 import Status               # noqa: E402
 from g733battery.ui import theme                         # noqa: E402
 from g733battery.ui import widget as widget_mod          # noqa: E402
 from g733battery.ui.alerts_window import AlertsWindow    # noqa: E402
 from g733battery.ui.history_window import HistoryWindow  # noqa: E402
+from g733battery.ui.osd import MicOsd                    # noqa: E402
 
 OUT = ROOT / "build" / "store"
 README_IMG = ROOT / "docs" / "img"
@@ -108,6 +110,7 @@ def status(pct: int | None = None, charging: bool = False, charge: int | None = 
     s.remaining_s = remaining_h * 3600 if remaining_h else None
     s.charge_percent = charge
     s.charge_estimated = charge is not None
+    s.full_in_s = 55 * 60 if charging else None
     return s
 
 
@@ -133,6 +136,8 @@ def capture_all() -> dict[str, Image.Image]:
     cfg = {"widget": {"visible": True, "topmost": True, "alpha": 1.0, "size": "Store",
                       "compact": False, "auto": False, "x": 60, "y": 60}}
     wdg = widget_mod.BatteryWidget(root, cfg, save=lambda: None, last_known=lambda: "64%")
+    demo_audio = AudioState(volume=68, speaker_muted=False, mic_muted=False)     # volumen y micro de demo
+    wdg.set_audio(demo_audio)
     settle(root)
 
     states = {
@@ -143,11 +148,13 @@ def capture_all() -> dict[str, Image.Image]:
     }
     for name, s in states.items():
         wdg.set_low(name == "full_low")
+        wdg.set_audio(demo_audio if s.headset_on else AudioState())     # apagado: sin audio
         wdg.update(s)
         settle(root, 0.3)
         shots[name] = grab(root, trim=2)
     wdg.set_low(False)
 
+    wdg.set_audio(demo_audio)
     wdg._compact_var.set(True)
     wdg._toggle_compact()
     for name, s in {"compact_ok": status(87, remaining_h=17.5),
@@ -156,6 +163,14 @@ def capture_all() -> dict[str, Image.Image]:
         settle(root, 0.3)
         shots[name] = grab(root, trim=2)
     root.withdraw()
+
+    osd = MicOsd(root, scale=3.0)
+    for name, muted in (("osd_muted", True), ("osd_open", False)):
+        osd.show(muted, wdg.hwnd)
+        osd.win.attributes("-alpha", 1.0)      # opaco: si no, la captura incluye lo que haya detrás
+        settle(root, 0.3)
+        shots[name] = grab(osd.win, trim=2)
+    osd.win.withdraw()
 
     csv = Path(tempfile.mkdtemp()) / "history.csv"
     demo_history(csv)
@@ -281,7 +296,7 @@ def compose(shots: dict[str, Image.Image]) -> None:
     box = paste(img, shots["full_ok"], (980, 300), radius=26)
     paste(img, shots["compact_ok"], (box[0] + (box[2] - box[0] - shots["compact_ok"].width) // 2, box[3] + 90),
           radius=20)
-    chips(img, ["Compatible con G HUB", "Sin conexión a Internet", "Gratis y de código abierto"], 110, 900)
+    chips(img, ["Con o sin G HUB", "Sin conexión a Internet", "Gratis y de código abierto"], 110, 900)
     img.save(OUT / "1-portada.png")
 
     # 2. estados
@@ -322,12 +337,13 @@ def compose(shots: dict[str, Image.Image]) -> None:
     headline(img, "Pensado para jugar",
              "Modo compacto para un segundo monitor, «solo al jugar» y un atajo global para mostrarlo u ocultarlo.",
              width=680)
-    bullets(img, ["Doble clic: modo normal / compacto",
+    bullets(img, ["Volumen y micrófono a la vista, con aviso en pantalla al silenciarlo",
                   "Se muestra solo con un juego a pantalla completa",
-                  "Atajo global (Ctrl+Alt+B por defecto)",
-                  "Compatible con G HUB: no interfiere con él"], 110, 620)
-    paste(img, shots["compact_ok"], (1060, 330), radius=20)
-    paste(img, shots["compact_charging"], (1060, 560), radius=20)
+                  "Atajo global configurable (Ctrl+Alt+B por defecto)",
+                  "Doble clic: modo normal / compacto"], 110, 600)
+    b = paste(img, shots["compact_ok"], (1060, 250), radius=20)
+    paste(img, shots["compact_charging"], (1060, 460), radius=20)
+    paste(img, shots["osd_muted"], (1060, 700), radius=20, max_w=b[2] - b[0])
     img.save(OUT / "5-modo-juego.png")
 
 

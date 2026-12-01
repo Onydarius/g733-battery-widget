@@ -24,8 +24,9 @@ BOTTOM_MARGIN = 140         # px sobre el borde inferior del área de trabajo
 
 
 class MicOsd:
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(self, root: tk.Tk, scale: float = 1.0) -> None:
         self.root = root
+        self.k = scale              # scripts/capturas.py lo dibuja más grande
         self.win: Optional[tk.Toplevel] = None
         self._timer: Optional[str] = None
 
@@ -34,7 +35,8 @@ class MicOsd:
         win.overrideredirect(True)
         win.attributes("-topmost", True)
         win.attributes("-alpha", ALPHA)
-        self.canvas = tk.Canvas(win, width=W, height=H, bg=theme.SURFACE, highlightthickness=0, bd=0)
+        self.w, self.h = round(W * self.k), round(H * self.k)
+        self.canvas = tk.Canvas(win, width=self.w, height=self.h, bg=theme.SURFACE, highlightthickness=0, bd=0)
         self.canvas.pack()
         win.withdraw()
         win.update_idletasks()
@@ -47,16 +49,16 @@ class MicOsd:
         """Mostrar en el monitor de la ventana `near_hwnd`, abajo y centrado."""
         if self.win is None:
             self._create()
-        c = self.canvas
+        c, k = self.canvas, self.k
         c.delete("all")
         color = theme.LOW if muted else theme.BRAND
-        _draw_mic(c, 40, H / 2, 2.6, color, muted)
-        c.create_text(72, H / 2, anchor="w", fill=theme.INK, font=(theme.FONT_SEMIBOLD, 15),
+        _draw_mic(c, 40 * k, self.h / 2, 2.6 * k, color, muted)
+        c.create_text(72 * k, self.h / 2, anchor="w", fill=theme.INK, font=(theme.FONT_SEMIBOLD, round(15 * k)),
                       text="Micrófono silenciado" if muted else "Micrófono abierto")
 
         left, _top, right, bottom = winutil.work_area(near_hwnd)
-        x, y = (left + right - W) // 2, bottom - H - BOTTOM_MARGIN
-        self.win.geometry(f"{W}x{H}+{x}+{y}")
+        x, y = (left + right - self.w) // 2, bottom - self.h - BOTTOM_MARGIN
+        self.win.geometry(f"{self.w}x{self.h}+{x}+{y}")
         self.win.attributes("-alpha", ALPHA)
         self.win.deiconify()
         winutil.force_topmost(self.hwnd)

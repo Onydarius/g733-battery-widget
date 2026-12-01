@@ -24,11 +24,14 @@ Habla directamente con el receptor LIGHTSPEED (HID++ 2.0) y **no interfiere con 
 
 ## Características
 - **% de batería y tiempo restante** en la bandeja y en un widget siempre encima (normal o compacto).
-- **% estimado mientras carga**: el G733 no lo informa, la app lo calcula con el tiempo de carga.
+- **% estimado mientras carga y tiempo hasta lleno**: el G733 no lo informa; la app lo calcula con el tiempo de carga
+  (más lenta por encima del 80 %) y avisa cuando el headset dice que está lleno.
+- **Volumen y micrófono**: volumen de Windows de los audífonos y si el micrófono está silenciado, con un
+  **aviso grande en pantalla** al pulsar el botón de mute (el headset solo pita).
 - **Alertas de batería baja** con umbrales, repetición, sonido y widget en rojo: Windows oculta las notificaciones
   en pantalla completa, pero el sonido y el parpadeo se notan.
 - **Historial** con gráficas de nivel y ritmo de descarga, autonomía media y tendencia.
-- **Modo «solo al jugar»** y **atajo global** (Ctrl+Alt+B).
+- **Modo «solo al jugar»** y **atajo global** configurable (Ctrl+Alt+B por defecto).
 - **Funciona con o sin G HUB**: si está abierto solo escucha las lecturas que G HUB ya pide (y usa su % como
   referencia); si no, pregunta ella misma cada 90 s. Sin G HUB lo único que no se ve es el **botón de mute**: el
   headset silencia el micrófono por dentro sin avisar a Windows, así que la app oculta ese indicador.
@@ -37,7 +40,8 @@ Habla directamente con el receptor LIGHTSPEED (HID++ 2.0) y **no interfiere con 
 > **English:** Windows tray app and floating widget that shows the battery level of the **Logitech G733** wireless headset.
 > It talks HID++ 2.0 to the LIGHTSPEED receiver and plays nice with G HUB (it only listens to the battery replies G HUB
 > already requests, and queries on its own only when G HUB is not running, so it also works without G HUB). Features: smoothed % and time remaining,
-> estimated % while charging, always-on-top widget for gaming (with "show only while gaming" and a global hotkey),
+> estimated % and time to full while charging, Windows volume and mic-mute indicators with an on-screen mute toast,
+> always-on-top widget for gaming (with "show only while gaming" and a configurable global hotkey),
 > configurable low-battery alerts with sound, and a history window with discharge-rate trends.
 > The UI is in Spanish. Install: `python -m pip install -r requirements.txt`, then `scripts\iniciar.bat` (or `pythonw -m g733battery` from `src/`).
 
@@ -55,6 +59,7 @@ Descarga `G733Battery.exe` de [Releases](https://github.com/Onydarius/g733-batte
 - Windows SmartScreen avisará de que es un programa desconocido: *Más información → Ejecutar de todas formas*.
 - Si tienes **Smart App Control** activado (Windows 11), bloquea los .exe sin firma: usa la opción como script.
 - *Iniciar con Windows* está en el menú del icono. Datos en `%LOCALAPPDATA%\G733Battery\`.
+- Si luego instalas la versión de la Store (o al revés), al primer arranque importa el historial, los ajustes y la calibración.
 - Windows esconde los iconos nuevos de la bandeja: arrástralo desde la flecha **^** a la barra si lo quieres siempre visible.
 
 ### Como script (Python 3.10+)
@@ -92,8 +97,11 @@ Desde `src\`: `python -m g733battery estado` o `python -m g733battery estado --j
 ### Widget flotante
 Ventana pequeña, sin bordes y siempre encima, para dejarla en otro monitor mientras juegas a pantalla completa.
 - Arrástrala con clic izquierdo; recuerda su posición (si ese monitor ya no está, vuelve al principal).
-- **Modo compacto**: porcentaje, nombre del dispositivo y tiempo restante ("● 51%  G733 · ~9 h"): doble clic sobre el widget, o clic derecho > *Modo compacto*.
-- Clic derecho: *Modo compacto*, *Siempre encima*, *Opacidad*, *Tamaño*, *Ocultar widget*.
+- **Modo compacto**: porcentaje, volumen, micrófono y tiempo restante ("● 51%  🔈68% 🎙  ~9 h"): doble clic sobre el widget, o clic derecho > *Modo compacto*.
+- **Volumen y micrófono**: el volumen es el de Windows para los audífonos G733 (la rueda del headset no lo cambia: ajusta
+  el volumen dentro del headset y no se puede leer). El micrófono se pone rojo y tachado al silenciarlo, y aparece un
+  aviso grande en pantalla 1,5 s. El botón de mute solo se ve **con G HUB abierto**; sin él, el indicador se oculta.
+- Clic derecho: *Modo compacto*, *Siempre encima*, *Mostrar volumen y micrófono*, *Opacidad*, *Tamaño*, *Ocultar widget*.
 - Mostrar/ocultar también desde el menú del icono (o doble clic en el icono).
 
 ### Historial
@@ -103,17 +111,21 @@ Ventana pequeña, sin bordes y siempre encima, para dejarla en otro monitor mien
 - Gráfica del nivel con los periodos de carga sombreados, y el ritmo de cada sesión de descarga (≥ 30 min). Pasa el ratón para ver los valores.
 - Pestaña *Tabla* con las sesiones y las lecturas, y *Abrir CSV*.
 - **Siempre encima** se reafirma cada segundo, así que se mantiene sobre juegos en pantalla completa que también se ponen encima.
-  Excepción: un juego en pantalla completa **exclusiva** (DirectX/Vulkan exclusivo) no deja dibujar nada encima *en su monitor*;
-  usa *ventana sin bordes* en el juego o deja el widget en el otro monitor.
+  Excepción: un juego en pantalla completa **exclusiva** (DirectX/Vulkan exclusivo) no deja dibujar nada encima *en su monitor*,
+  y ponerse encima lo minimizaría: mientras dure, el widget se oculta en ese monitor. Usa *ventana sin bordes* en el juego
+  o deja el widget en el otro monitor.
 - **Mostrar solo al jugar**: el widget aparece cuando la ventana activa ocupa todo su monitor (juego, vídeo a pantalla completa)
   y se oculta 3 s después de salir. Está en el clic derecho del widget y en el menú del icono.
-- **Atajo global** para mostrar/ocultar: **Ctrl+Alt+B** (cámbialo en `settings.json`, clave `hotkey`, p. ej. `"ctrl+shift+f9"`).
-- **Mientras carga** muestra un % aproximado ("~63%"): nivel al conectar + tiempo × ritmo de carga, que se aprende de tus cargas
-  (`charge_rate` en `settings.json`). G HUB no sirve aquí: mientras carga guarda un 86 % fijo con un voltaje imposible (8 V).
+- **Atajo global** para mostrar/ocultar: **Ctrl+Alt+B**. Se cambia en el menú del icono: *Atajo de teclado…*.
+- **Mientras carga** muestra un % aproximado ("~63%") y el tiempo hasta lleno: nivel al conectar + tiempo × ritmo de carga,
+  con un ritmo hasta el 80 % y otro más lento por encima. Los dos se aprenden de tus cargas (`charge_rate` y
+  `charge_tail_rate` en `settings.json`), sobre todo cuando el headset avisa de que está lleno.
+  G HUB no sirve aquí: mientras carga guarda un 86 % fijo con un voltaje imposible (8 V).
 
 ### Menú (clic derecho)
-Estado, batería, voltaje y hora de la última lectura · Actualizar ahora (o doble clic) ·
-Notificaciones · Guardar historial · Abrir carpeta de datos · Salir.
+Estado, batería, voltaje, tiempo restante (o hasta lleno), volumen y micrófono, hora de la última lectura ·
+Actualizar ahora (o doble clic) · Notificaciones · Alertas… · Atajo de teclado… · Guardar historial ·
+Abrir carpeta de datos · Salir.
 
 
 ### Alertas
@@ -124,7 +136,8 @@ Notificaciones · Guardar historial · Abrir carpeta de datos · Salir.
   pantalla completa (*No molestar*), pero el sonido se oye igual.
 - **Resaltar el widget**: borde rojo mientras estés por debajo del umbral más bajo y parpadeo de 10 s con cada aviso
   (si "solo al jugar" lo tiene oculto, el aviso lo muestra mientras parpadea).
-- **Otros avisos**: headset encendido/apagado, cargador conectado, carga completa o cortada.
+- **Otros avisos**: headset encendido/apagado, cargador conectado, carga completa o cortada, y el aviso en pantalla
+  al silenciar o activar el micrófono.
 - *Probar aviso* para oír/ver cómo queda. La notificación de Windows se activa o desactiva con *Notificaciones* en el menú.
 
 Archivos de datos: `settings.json`, `history.csv`, `calibration.json` (ubicación según la opción de instalación).
@@ -132,7 +145,7 @@ Archivos de datos: `settings.json`, `history.csv`, `calibration.json` (ubicació
 ## Cómo funciona
 1. Busca el receptor (VID `046D`, PID `0AB5`/`0AFE`), interfaz HID con usage page `FF43`.
 2. Usa la feature **Battery Voltage `0x1F20`** (índice 8 en este headset). No consulta la feature raíz ni otras, para no interferir con G HUB.
-3. Llama `getBatteryInfo`: bytes 4-5 = voltaje en mV, byte 6 = flags (`0x01` descargando, `0x03` cargando).
+3. Llama `getBatteryInfo`: bytes 4-5 = voltaje en mV, byte 6 = flags (`0x01` descargando, `0x03` cargando, `0x07` lleno).
 4. Convierte voltaje → % con una curva aproximada (`VOLTAGE_CURVE` en `device/g733.py`).
 
 ## Porcentaje estable y tiempo restante
@@ -141,6 +154,7 @@ Archivos de datos: `settings.json`, `history.csv`, `calibration.json` (ubicació
   o si todas las lecturas recientes están claramente por encima.
 - **Tiempo restante:** regresión del % frente al tiempo en el tramo de descarga actual (hacen falta ~20 min de uso),
   mezclada con el ritmo medio aprendido de tramos anteriores (`discharge_rate` en `settings.json`, en %/h).
+  Hasta aprender el tuyo parte de 5 %/h (~20 h de batería).
   Se ve en el widget, el tooltip y el menú.
 - La lógica está en `core/estimator.py`; pruebas: `python -m unittest discover -s tests`.
 
@@ -172,13 +186,15 @@ src/g733battery/
   app.py           app de bandeja: icono, menú, notificaciones, historial, calibración
   paths.py         dónde van los datos (data/ como script, %LOCALAPPDATA%\G733Battery como .exe)
   device/g733.py   protocolo HID++, curva voltaje→%, lectura de la BD de G HUB
+  device/audio.py  volumen y mute de Windows (Core Audio, solo lectura)
   core/            lógica sin hardware ni UI (la que cubren los tests)
-    estimator.py   suavizado del %, tiempo restante, % estimado al cargar
+    estimator.py   suavizado del %, tiempo restante, % estimado al cargar y tiempo hasta lleno
     alerts.py      alertas de batería baja
+    migration.py   importar los datos de la otra instalación (.exe / Store)
     history.py     análisis de history.csv
   ui/              Tk y Win32
     theme.py       identidad visual: nombre, paleta y tipografía (todo sale de aquí)
-    widget.py  alerts_window.py  history_window.py  winutil.py
+    widget.py  osd.py  alerts_window.py  hotkey_window.py  history_window.py  winutil.py
 scripts/           iniciar.bat, instalar_inicio.bat, quitar_inicio.bat, build.py (.exe / --msix),
                    capturas.py (capturas y logotipos de la Store, imágenes del README)
 packaging/         AppxManifest.xml y store.json (identidad del paquete) para el .msix
