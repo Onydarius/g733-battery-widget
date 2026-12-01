@@ -64,7 +64,14 @@ pero la curva de Logitech es la referencia. Por eso:
 - Cada par voltaje→% de G HUB se guarda en `data/calibration.json`, y la curva propia se ajusta a él para cuando G HUB está cerrado (“estimado”).
 
 ## Carga que se corta
-Si el headset informa que empieza a cargar y deja de hacerlo en menos de 60 s, la app avisa: es el propio headset el que dice que ya no recibe corriente (cable, puerto USB o hub).
+Si el headset informa que empieza a cargar y deja de hacerlo en menos de 60 s, la app avisa.
+
+Lo que lo resolvió (no era el cable), según
+[este hilo de r/logitech](https://www.reddit.com/r/logitech/comments/172y32x/logitech_g733_wireless_charging_issue/):
+1. Reiniciar el headset y el receptor USB (los dos tienen botón de reinicio).
+2. Cerrar G HUB.
+3. `Win + R` → `%appdata%` → carpeta `LGHUB` → borrar `settings.json` y `settings.backup`.
+4. Volver a abrir G HUB.
 
 ## Limitaciones
 - El headset solo reporta **voltaje**, el % es una estimación. Mientras carga se muestra el último nivel conocido antes de conectar.

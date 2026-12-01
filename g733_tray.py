@@ -248,8 +248,8 @@ class TrayApp:
                     secs = new.timestamp - self._charge_started if self._charge_started else None
                     self._charge_started = None
                     if secs is not None and secs < CHARGE_GLITCH_S:
-                        self._notify(f"La carga se detuvo a los {secs:.0f} s (el headset dejó de recibir "
-                                     "corriente). Revisa el cable o prueba otro puerto USB.")
+                        self._notify(f"La carga se detuvo a los {secs:.0f} s. Prueba a reiniciar el headset "
+                                     "y el receptor, y borrar la configuración de G HUB (ver README).")
                     else:
                         self._notify(f"Desconectado del cargador — {new.percent}%")
 
