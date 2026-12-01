@@ -361,14 +361,22 @@ class BatteryWidget:
             c.create_oval(x - r, cy - r, x + r, cy + r, fill=color, outline=color)
         big_id = c.create_text(x + 12 * k, cy, text=big, anchor="w", fill=FG,
                                font=(theme.FONT_SEMIBOLD, int(15 * k)))
+        used = c.bbox(big_id)[2]                     # hasta dónde llega lo dibujado a la izquierda
         if self._has_audio:
-            self._draw_audio(max(80 * k, c.bbox(big_id)[2] + 8 * k), cy, k, font_px=8)
-            state = state.removeprefix(f"{DEVICE_NAME} · ")     # sin sitio para el nombre
-        c.create_text(self.w - 10 * k, cy, text=state, anchor="e",
-                      fill=MUTED, font=(theme.FONT, int(9 * k)))
+            used = self._draw_audio(max(80 * k, used + 8 * k), cy, k, font_px=8)
+        state_id = c.create_text(self.w - 10 * k, cy, text=state, anchor="e",
+                                 fill=MUTED, font=(theme.FONT, int(9 * k)))
+        # si no cabe, recortar: primero el nombre del headset y luego "lleno en " (el rayo ya dice
+        # que es el tiempo hasta lleno)
+        short = state.removeprefix(f"{DEVICE_NAME} · ")
+        for text in (short, short.removeprefix("lleno en ")):
+            if c.bbox(state_id)[0] >= used + 6 * k:
+                break
+            c.itemconfig(state_id, text=text)
 
-    def _draw_audio(self, x: float, cy: float, k: float, font_px: float) -> None:
-        """Altavoz + volumen de Windows y micrófono (rojo y tachado si está silenciado), desde x."""
+    def _draw_audio(self, x: float, cy: float, k: float, font_px: float) -> float:
+        """Altavoz + volumen de Windows y micrófono (rojo y tachado si está silenciado), desde x.
+        Devuelve la x donde termina."""
         a, c = self.audio, self.canvas
         if a.volume is not None:
             col = RED if a.speaker_muted else MUTED
@@ -381,6 +389,8 @@ class BatteryWidget:
                 x = c.bbox(t)[2] + 6 * k
         if a.mic_muted is not None:
             _draw_mic(c, x + 5 * k, cy, k, RED if a.mic_muted else MUTED, a.mic_muted)
+            x += 11 * k
+        return x
 
     def redraw(self) -> None:
         self.canvas.delete("all")
