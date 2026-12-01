@@ -131,6 +131,8 @@ class Status:
     ghub_percent: Optional[int] = None   # % exacto de G HUB para este voltaje, si se conoce
     smoothed_percent: Optional[int] = None   # lo pone estimator.BatteryEstimator
     remaining_s: Optional[float] = None      # tiempo restante estimado (s), idem
+    charge_percent: Optional[int] = None     # % mientras carga: de G HUB (validado) o estimado
+    charge_estimated: bool = False           # True si charge_percent es la estimación por tiempo
 
     @property
     def raw_percent(self) -> Optional[int]:

@@ -20,6 +20,7 @@ import os
 import queue
 import sys
 import threading
+import time
 import tkinter as tk
 import winreg
 from datetime import datetime
@@ -29,9 +30,10 @@ import pystray
 from PIL import Image, ImageDraw, ImageFont
 
 import g733
-from estimator import BatteryEstimator, format_remaining
+from estimator import BatteryEstimator, ChargeEstimator, format_remaining, plausible_charge_percent
 from g733 import Monitor, Status, read_ghub_battery
 from history_window import HistoryWindow
+from winutil import GlobalHotkey, format_hotkey, toplevel_hwnd
 from paths import APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, SETTINGS_FILE
 from widget import BatteryWidget
 
@@ -42,8 +44,11 @@ GHUB_MAX_AGE_S = 300
 GHUB_CHARGE_COOLDOWN_S = 120  # s tras un evento de carga en que no se confía en G HUB
 GHUB_MAX_DEVIATION = 15       # puntos máx. entre G HUB y la curva base para aceptarlo
 CHARGE_GLITCH_S = 60        # una carga más corta que esto se considera interrumpida
+GHUB_CHARGE_MATCH_MV = 15          # cargando el voltaje varía más entre lecturas
+CHARGE_RESUME_MAX_S = 8 * 3600     # retomar una carga guardada solo si empezó hace menos de esto
 DEFAULT_SETTINGS = {"notifications": True, "history": True, "last_percent": None,
-                    "discharge_rate": None}   # %/h aprendido para el tiempo restante
+                    "discharge_rate": None,   # %/h aprendido para el tiempo restante
+                    "hotkey": "ctrl+alt+b"}   # mostrar/ocultar el widget
 
 
 def load_settings() -> dict:
@@ -88,14 +93,17 @@ def make_icon(s: Status | None) -> Image.Image:
     d = ImageDraw.Draw(img)
     pct = s.percent if s else None
 
-    if s is not None and s.headset_on and s.charging and not s.full:
-        # cargando: el voltaje no dice el nivel real -> solo un rayo grande
+    charging = s is not None and s.headset_on and s.charging and not s.full
+    if charging and s.charge_percent is None:
+        # cargando sin dato de G HUB: el voltaje no dice el nivel real -> solo un rayo grande
         d.rounded_rectangle((0, 0, size - 1, size - 1), radius=12, fill=(30, 136, 229, 255))
         bolt = [(38, 4), (14, 36), (30, 36), (24, 60), (50, 26), (34, 26), (42, 4)]
         d.polygon(bolt, fill=(255, 235, 59, 255))
         return img
 
-    if pct is None:
+    if charging:
+        color, text = (30, 136, 229, 255), str(s.charge_percent)    # azul = cargando
+    elif pct is None:
         color, text = (110, 110, 110, 255), "--" if (s is None or s.receiver) else "×"
     else:
         color = (46, 170, 80, 255) if pct > 40 else (230, 170, 20, 255) if pct > 20 else (220, 50, 47, 255)
@@ -123,9 +131,16 @@ class TrayApp:
         self._queue: queue.Queue = queue.Queue()   # todo lo de UI se procesa en el hilo de Tk
         self.monitor = Monitor(lambda s: self._queue.put(s))
         self.root = tk.Tk()
+        self._history_win: HistoryWindow | None = None    # antes del widget: su _tick lo consulta
         self.widget = BatteryWidget(self.root, self.settings, lambda: save_settings(self.settings),
-                                    self._last_known, on_history=self._show_history)
-        self._history_win: HistoryWindow | None = None
+                                    self._last_known, on_history=self._show_history,
+                                    own_windows=self._own_windows)
+        self._charge_pct: int | None = None
+        self.charge_est = ChargeEstimator(self.settings.get("charge_rate"), on_learn=self._save_charge_rate)
+        cs = self.settings.get("charge_start")
+        if cs and time.time() - cs[0] < CHARGE_RESUME_MAX_S:     # la app se reinició cargando
+            self.charge_est.resume(cs[0], cs[1])
+        self.hotkey = GlobalHotkey(self.settings["hotkey"], lambda: self._ui(self.widget.toggle_visible))
         self.icon = pystray.Icon(APP_NAME, make_icon(None), "G733 — iniciando…", menu=self._menu())
 
     def _ui(self, fn) -> None:
@@ -140,8 +155,11 @@ class TrayApp:
             item(lambda _: self._line_remaining(), None, enabled=False),
             item(lambda _: self._line_updated(), None, enabled=False),
             pystray.Menu.SEPARATOR,
-            item("Mostrar widget", lambda: self._ui(lambda: self.widget.set_visible(not self.widget.visible)),
+            item(lambda _: self._widget_label(), lambda: self._ui(self.widget.toggle_visible),
                  checked=lambda _: self.widget.visible, default=True),
+            item("Widget solo al jugar (pantalla completa)",
+                 lambda: self._ui(lambda: self.widget.set_auto(not self.widget.auto)),
+                 checked=lambda _: self.widget.auto),
             item("Ver historial", lambda: self._ui(self._show_history)),
             item("Actualizar ahora", lambda: self.monitor.refresh.set()),
             item("Notificaciones", self._toggle("notifications"), checked=lambda _: self.settings["notifications"]),
@@ -166,6 +184,9 @@ class TrayApp:
         s = self.status
         if not s or not s.headset_on:
             return f"Último nivel: {self._last_known()}"
+        if s.percent is None and s.charge_percent is not None:
+            src = f"estimado, {self.charge_est.rate:.0f} %/h" if s.charge_estimated else "G HUB"
+            return f"Batería: cargando, {'~' if s.charge_estimated else ''}{s.charge_percent}% ({src})"
         if s.percent is None:
             return f"Batería: cargando (antes de conectar: {self._last_known()})"
         return f"Batería: {s.percent}% ({s.source})  {s.voltage_mv / 1000:.2f} V"
@@ -190,6 +211,8 @@ class TrayApp:
             tip += f" · {s.percent}%"
             if s.remaining_s is not None and not s.full:
                 tip += f" · {format_remaining(s.remaining_s)}"
+        elif s.headset_on and s.charge_percent is not None:
+            tip += f" · {'~' if s.charge_estimated else ''}{s.charge_percent}%"
         elif s.headset_on:
             tip += f" · antes de conectar: {self._last_known()}"
         return tip[:127]
@@ -200,6 +223,17 @@ class TrayApp:
             self.settings[key] = not self.settings[key]
             save_settings(self.settings)
         return f
+
+    def _widget_label(self) -> str:
+        if self.hotkey.ok:
+            return f"Mostrar widget  ({format_hotkey(self.settings['hotkey'])})"
+        return "Mostrar widget"
+
+    def _own_windows(self) -> list[int]:
+        """HWND de nuestras ventanas (no cuentan como "juego a pantalla completa")."""
+        if self._history_win is not None and self._history_win.alive():
+            return [toplevel_hwnd(self._history_win.win.winfo_id())]
+        return []
 
     def _show_history(self) -> None:
         """Abre (o trae al frente) la ventana de historial. Solo desde el hilo de Tk."""
@@ -283,7 +317,10 @@ class TrayApp:
 
     def _apply_ghub(self, s: Status) -> bool:
         """Si G HUB tiene el % de esta misma lectura, úsalo y apréndelo."""
-        if not s.headset_on or s.charging or s.full:
+        if s.headset_on and s.charging and not s.full:
+            return self._apply_ghub_charging(s)
+        self._charge_pct = None
+        if not s.headset_on or s.full:
             return True
         # Al conectar el cable G HUB guarda un 86% fijo junto al voltaje real: no es
         # el nivel. Ignorar G HUB un rato después de cualquier evento de carga.
@@ -304,6 +341,25 @@ class TrayApp:
             save_calibration()
         return True
 
+    def _apply_ghub_charging(self, s: Status) -> bool:
+        """Mientras carga, mostrar el % que calcula G HUB si es creíble.
+
+        Filtros contra el 86 % basura: el voltaje de G HUB tiene que coincidir con el
+        medido; el primer valor no puede pasar del nivel antes de conectar + 25; y después
+        no puede saltar más de +15 (ni bajar más de 3) entre lecturas.
+        """
+        s.charge_percent = self._charge_pct          # mantener el último válido entre lecturas
+        g = read_ghub_battery()
+        if g is None:
+            return False
+        mv, pct, when = g
+        age = datetime.now().timestamp() - when.timestamp()
+        if abs(mv - s.voltage_mv) > GHUB_CHARGE_MATCH_MV or age > GHUB_MAX_AGE_S:
+            return False
+        if plausible_charge_percent(pct, self._charge_pct, self.settings.get("last_percent")):
+            self._charge_pct = s.charge_percent = pct
+        return True
+
     def _on_status(self, new: Status, deferred: bool = False) -> None:
         if new.headset_on and new.charging:
             self._last_charging = new.timestamp
@@ -314,11 +370,45 @@ class TrayApp:
         if self.status is not None and new.timestamp < self.status.timestamp:
             return      # ya se procesó una lectura más nueva mientras esperábamos
         self.estimator.update(new)
+        self._charge_estimate(new)
         old, self.status = self.status, new
         self._transitions(old, new)
         if self._key(old) != self._key(new):
             self._log(new)
         self._refresh_ui(new)
+
+    def _charge_estimate(self, s: Status) -> None:
+        """% estimado mientras carga (si G HUB no dio uno válido) y aprendizaje al terminar."""
+        ce = self.charge_est
+        if not s.headset_on:
+            if ce.charging:
+                ce.cancel()
+                self._save_charge_start()
+            return
+        if s.charging and not s.full:
+            if ce.start(s.timestamp, self.settings.get("last_percent")):
+                self._save_charge_start()
+            if s.charge_percent is None:
+                s.charge_percent = ce.estimate(s.timestamp)
+                s.charge_estimated = s.charge_percent is not None
+            return
+        if ce.charging:
+            ce.stop(s.timestamp)
+            self._save_charge_start()
+        # aprender con el primer nivel fiable: ya suavizado y pasado el rato en que el
+        # voltaje sigue alto por la carga (el mismo margen que se le da a G HUB)
+        if (ce.waiting_to_learn and s.percent is not None and s.smoothed_percent is not None
+                and self._last_charging is not None
+                and s.timestamp - self._last_charging >= GHUB_CHARGE_COOLDOWN_S):
+            ce.learn(s.percent)
+
+    def _save_charge_start(self) -> None:
+        self.settings["charge_start"] = self.charge_est.started    # None = no está cargando
+        save_settings(self.settings)
+
+    def _save_charge_rate(self, rate: float) -> None:
+        self.settings["charge_rate"] = round(rate, 2)
+        save_settings(self.settings)
 
     def _save_rate(self, rate: float) -> None:
         self.settings["discharge_rate"] = round(rate, 3)
@@ -350,6 +440,12 @@ class TrayApp:
             icon.visible = True
         self.icon.run_detached(setup)
         threading.Thread(target=self.monitor.run, args=(self._stop,), daemon=True).start()
+        self.hotkey.start()
+        if self.hotkey.wait_ready() is False:
+            self.root.after(3000, lambda: self._notify(
+                f"No se pudo registrar el atajo {format_hotkey(self.settings['hotkey'])} "
+                "(otra app lo usa). Cámbialo en settings.json, clave \"hotkey\"."))
+        self.icon.update_menu()
         self._pump()
         self.root.mainloop()
         self._stop.set()

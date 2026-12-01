@@ -3,7 +3,9 @@ Widget flotante de batería: ventana pequeña, sin bordes, siempre encima.
 Pensado para dejarlo en un segundo monitor mientras juegas a pantalla completa.
 
 - Arrastrar con clic izquierdo para moverlo (recuerda la posición)
-- Clic derecho: siempre encima, opacidad, tamaño, ocultar
+- Clic derecho: modo compacto, solo al jugar, siempre encima, opacidad, tamaño, ocultar
+- "Siempre encima" se reafirma cada segundo con SetWindowPos: muchos juegos también
+  se ponen encima y Tk solo lo aplica una vez.
 """
 from __future__ import annotations
 
@@ -12,8 +14,12 @@ import tkinter as tk
 from datetime import datetime
 from typing import Callable, Optional
 
+import winutil
 from estimator import format_remaining
 from g733 import Status
+
+DEVICE_NAME = "G733"
+HIDE_AFTER_S = 3        # en "solo al jugar": segundos sin pantalla completa antes de ocultar
 
 BG = "#1e1f22"
 FG = "#f2f3f5"
@@ -52,12 +58,18 @@ class BatteryWidget:
     SCALES = {"Pequeño": 0.8, "Normal": 1.0, "Grande": 1.4}
 
     def __init__(self, root: tk.Tk, settings: dict, save: Callable[[], None],
-                 last_known: Callable[[], str], on_history: Optional[Callable[[], None]] = None) -> None:
+                 last_known: Callable[[], str], on_history: Optional[Callable[[], None]] = None,
+                 own_windows: Optional[Callable[[], list[int]]] = None) -> None:
         self.root = root
         self.settings = settings
         self.save = save
         self.last_known = last_known
         self.on_history = on_history
+        self.own_windows = own_windows or (lambda: [])   # HWND propios: no cuentan como "juego"
+        self._shown = False
+        self._game = False
+        self._no_game_ticks = 0
+        self._ticks = 0
         self.status: Optional[Status] = None
         w = settings.setdefault("widget", {})
         w.setdefault("visible", True)
@@ -65,6 +77,7 @@ class BatteryWidget:
         w.setdefault("alpha", 0.92)
         w.setdefault("size", "Normal")
         w.setdefault("compact", False)
+        w.setdefault("auto", False)                  # mostrar solo con una app a pantalla completa
         self.cfg = w
 
         root.title("G733 Battery")
@@ -87,10 +100,11 @@ class BatteryWidget:
             widget.bind("<Double-Button-1>", lambda _e: self._toggle_compact(flip=True))
 
         root.update_idletasks()
-        _round_corners(ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id())
+        self.hwnd = winutil.toplevel_hwnd(root.winfo_id())
+        _round_corners(self.hwnd)
+        root.withdraw()
+        self._apply_visibility()
         self._tick()
-        if not w["visible"]:
-            root.withdraw()
 
     # --- geometría
     @property
@@ -99,7 +113,7 @@ class BatteryWidget:
 
     def _apply_size(self) -> None:
         if self.cfg["compact"]:
-            self.w, self.h = int(185 * self.scale), int(34 * self.scale)
+            self.w, self.h = int(200 * self.scale), int(34 * self.scale)
         else:
             self.w, self.h = int(250 * self.scale), int(84 * self.scale)
         self.canvas.config(width=self.w, height=self.h)
@@ -131,6 +145,9 @@ class BatteryWidget:
         self._compact_var = tk.BooleanVar(value=self.cfg["compact"])
         m.add_checkbutton(label="Modo compacto  (doble clic)", variable=self._compact_var,
                           command=self._toggle_compact)
+        self._auto_var = tk.BooleanVar(value=self.cfg["auto"])
+        m.add_checkbutton(label="Mostrar solo al jugar (pantalla completa)", variable=self._auto_var,
+                          command=self._toggle_auto)
         self._topmost_var = tk.BooleanVar(value=self.cfg["topmost"])
         m.add_checkbutton(label="Siempre encima", variable=self._topmost_var, command=self._toggle_topmost)
         op = tk.Menu(m, tearoff=0)
@@ -159,6 +176,15 @@ class BatteryWidget:
         self._apply_size()
         self.save()
 
+    def set_auto(self, v: bool) -> None:
+        self._auto_var.set(v)
+        self._toggle_auto()
+
+    def _toggle_auto(self) -> None:
+        self.cfg["auto"] = self._auto_var.get()
+        self.save()
+        self._apply_visibility()
+
     def _toggle_topmost(self) -> None:
         self.cfg["topmost"] = self._topmost_var.get()
         self.root.attributes("-topmost", self.cfg["topmost"])
@@ -177,28 +203,55 @@ class BatteryWidget:
     # --- API
     @property
     def visible(self) -> bool:
+        """Lo que quiere el usuario (menú / atajo). En "solo al jugar" además hace falta un juego."""
         return self.cfg["visible"]
+
+    @property
+    def auto(self) -> bool:
+        return self.cfg["auto"]
 
     def set_visible(self, v: bool) -> None:
         self.cfg["visible"] = v
         self.save()
-        if v:
+        self._apply_visibility()
+
+    def toggle_visible(self) -> None:
+        self.set_visible(not self.cfg["visible"])
+
+    def _apply_visibility(self) -> None:
+        want = self.cfg["visible"] and (not self.cfg["auto"] or self._game)
+        if want and not self._shown:
             self.root.deiconify()
             self.root.attributes("-topmost", self.cfg["topmost"])
             self.root.lift()
-        else:
+            if self.cfg["topmost"]:
+                winutil.force_topmost(self.hwnd)
+        elif not want and self._shown:
             self.root.withdraw()
+        self._shown = want
 
     def update(self, s: Status) -> None:
         self.status = s
         self.redraw()
 
     def _tick(self) -> None:
-        # refresca "hace X min" y reafirma "siempre encima" (algunos juegos lo pisan)
-        self.redraw()
-        if self.cfg["visible"] and self.cfg["topmost"]:
-            self.root.attributes("-topmost", True)
-        self.root.after(15000, self._tick)
+        """Cada segundo: detectar juego a pantalla completa y reafirmar "siempre encima"."""
+        try:
+            fs = winutil.foreground_is_fullscreen([self.hwnd, *self.own_windows()])
+            if fs is True:
+                self._game, self._no_game_ticks = True, 0
+            elif fs is False:
+                self._no_game_ticks += 1
+                if self._no_game_ticks >= HIDE_AFTER_S:     # evita parpadeos al hacer Alt+Tab
+                    self._game = False
+            self._apply_visibility()
+            if self._shown and self.cfg["topmost"]:
+                winutil.force_topmost(self.hwnd)
+            self._ticks += 1
+            if self._ticks % 15 == 0:                       # "hace X min"
+                self.redraw()
+        finally:
+            self.root.after(1000, self._tick)
 
     # --- dibujo
     def _short_state(self) -> tuple[str, str]:
@@ -209,13 +262,17 @@ class BatteryWidget:
         if not s.receiver:
             return "×", "Sin receptor"
         if not s.headset_on:
-            return "--", "Apagado"
+            return "--", f"{DEVICE_NAME} · Apagado"
         if s.full:
-            return "100%", "Completa"
+            return "100%", f"{DEVICE_NAME} · Completa"
         if s.charging:
-            return self.last_known(), "Cargando"
+            if s.charge_percent is not None:
+                big = f"{'~' if s.charge_estimated else ''}{s.charge_percent}%"
+            else:
+                big = self.last_known()
+            return big, f"{DEVICE_NAME} · Cargando"
         left = format_remaining(s.remaining_s)
-        return f"{s.percent}%", f"Batería {left}" if left else "Batería"
+        return f"{s.percent}%", f"{DEVICE_NAME} · {left}" if left else DEVICE_NAME
 
     def _draw_compact(self) -> None:
         c, k, s = self.canvas, self.scale, self.status
@@ -232,7 +289,7 @@ class BatteryWidget:
             c.create_oval(x - r, cy - r, x + r, cy + r, fill=color, outline=color)
         c.create_text(x + 12 * k, cy, text=big, anchor="w", fill=FG, font=("Segoe UI Semibold", int(15 * k)))
         c.create_text(self.w - 10 * k, cy, text=state, anchor="e",
-                      fill=BLUE if state == "Cargando" else MUTED, font=("Segoe UI", int(9 * k)))
+                      fill=MUTED, font=("Segoe UI", int(9 * k)))
 
     def redraw(self) -> None:
         c, k, s = self.canvas, self.scale, self.status
@@ -250,7 +307,7 @@ class BatteryWidget:
         pct = s.percent if s else None
         inner = 4 * k
         if s is not None and s.headset_on and s.charging and not s.full:
-            fill_frac = 1.0
+            fill_frac = (s.charge_percent / 100) if s.charge_percent is not None else 1.0
         else:
             fill_frac = (pct or 0) / 100
         if fill_frac > 0:
@@ -269,6 +326,9 @@ class BatteryWidget:
             big, small = "×", "Receptor desconectado"
         elif not s.headset_on:
             big, small = "--", f"Apagado · último {self.last_known()}"
+        elif pct is None and s.charge_percent is not None:
+            big = f"{'~' if s.charge_estimated else ''}{s.charge_percent}%"
+            small = "Cargando · estimado" if s.charge_estimated else "Cargando · G HUB"
         elif pct is None:
             big, small = "Cargando", f"antes de conectar: {self.last_known()}"
         else:

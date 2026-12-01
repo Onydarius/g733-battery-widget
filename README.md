@@ -42,7 +42,7 @@ python -m pip install -r requirements.txt
 ### Widget flotante
 Ventana pequeña, sin bordes y siempre encima, para dejarla en otro monitor mientras juegas a pantalla completa.
 - Arrástrala con clic izquierdo; recuerda su posición (si ese monitor ya no está, vuelve al principal).
-- **Modo compacto** (porcentaje, estado y tiempo restante): doble clic sobre el widget, o clic derecho > *Modo compacto*.
+- **Modo compacto**: porcentaje, nombre del dispositivo y tiempo restante ("● 51%  G733 · ~9 h"): doble clic sobre el widget, o clic derecho > *Modo compacto*.
 - Clic derecho: *Modo compacto*, *Siempre encima*, *Opacidad*, *Tamaño*, *Ocultar widget*.
 - Mostrar/ocultar también desde el menú del icono (o doble clic en el icono).
 
@@ -52,7 +52,14 @@ Ventana pequeña, sin bordes y siempre encima, para dejarla en otro monitor mien
 - **Autonomía con carga completa**, **ritmo de descarga** (%/h) y **tendencia del ritmo**: compara la segunda mitad de las sesiones del periodo con la primera; si sube con el tiempo, la batería se está desgastando (o usas más volumen/luces). Necesita 6 sesiones.
 - Gráfica del nivel con los periodos de carga sombreados, y el ritmo de cada sesión de descarga (≥ 30 min). Pasa el ratón para ver los valores.
 - Pestaña *Tabla* con las sesiones y las lecturas, y *Abrir CSV*.
-- Con juegos en pantalla completa **exclusiva**, si haces clic fuera del juego Windows lo minimiza; en modo *ventana sin bordes* no pasa.
+- **Siempre encima** se reafirma cada segundo, así que se mantiene sobre juegos en pantalla completa que también se ponen encima.
+  Excepción: un juego en pantalla completa **exclusiva** (DirectX/Vulkan exclusivo) no deja dibujar nada encima *en su monitor*;
+  usa *ventana sin bordes* en el juego o deja el widget en el otro monitor.
+- **Mostrar solo al jugar**: el widget aparece cuando la ventana activa ocupa todo su monitor (juego, vídeo a pantalla completa)
+  y se oculta 3 s después de salir. Está en el clic derecho del widget y en el menú del icono.
+- **Atajo global** para mostrar/ocultar: **Ctrl+Alt+B** (cámbialo en `settings.json`, clave `hotkey`, p. ej. `"ctrl+shift+f9"`).
+- **Mientras carga** muestra un % aproximado ("~63%"): nivel al conectar + tiempo × ritmo de carga, que se aprende de tus cargas
+  (`charge_rate` en `settings.json`). G HUB no sirve aquí: mientras carga guarda un 86 % fijo con un voltaje imposible (8 V).
 
 ### Menú (clic derecho)
 Estado, batería, voltaje y hora de la última lectura · Actualizar ahora (o doble clic) ·

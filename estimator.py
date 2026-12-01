@@ -145,6 +145,98 @@ def fit_rate(points: list[tuple[float, float]]) -> Optional[float]:
     return -sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
 
 
+class ChargeEstimator:
+    """% aproximado mientras carga: nivel al conectar + tiempo × ritmo de carga aprendido.
+
+    Ni el headset (da el voltaje del cargador) ni G HUB (guarda un 86 % fijo con 8 V)
+    dicen el nivel real durante la carga. El ritmo se aprende de cada carga: nivel al
+    conectar, duración y nivel medido al desconectar (cuando el voltaje ya se asentó).
+    """
+    DEFAULT_RATE = 40.0          # %/h; medido el 2026-12-01: 32 % -> ~54 % en ~30 min
+    MIN_LEARN_S = 10 * 60        # cargas más cortas no enseñan nada fiable
+    MAX_SHOWN = 99               # 100 solo cuando el headset lo diga
+    RATE_MIN, RATE_MAX = 5.0, 150.0
+
+    def __init__(self, rate: Optional[float] = None, on_learn: Optional[Callable[[float], None]] = None) -> None:
+        self.rate = rate or self.DEFAULT_RATE
+        self.on_learn = on_learn
+        self._t0: Optional[float] = None
+        self._level0: Optional[int] = None
+        self._pending: Optional[tuple[float, int]] = None   # (horas cargando, nivel inicial) por aprender
+
+    @property
+    def charging(self) -> bool:
+        return self._t0 is not None
+
+    def start(self, t: float, level: Optional[int]) -> bool:
+        """Empieza una carga (si no había una en curso). Devuelve True si es nueva."""
+        if self._t0 is None:
+            self._t0, self._level0 = t, level
+            self._pending = None
+            return True
+        return False
+
+    def resume(self, t0: float, level0: Optional[int]) -> None:
+        """Retomar una carga en curso guardada (la app se reinició mientras cargaba)."""
+        self._t0, self._level0 = t0, level0
+
+    @property
+    def started(self) -> Optional[tuple[float, Optional[int]]]:
+        return None if self._t0 is None else (self._t0, self._level0)
+
+    def estimate(self, t: float) -> Optional[int]:
+        if self._t0 is None or self._level0 is None:
+            return None
+        return min(self.MAX_SHOWN, round(self._level0 + self.rate * (t - self._t0) / 3600))
+
+    def stop(self, t: float) -> None:
+        if self._t0 is not None and self._level0 is not None and t - self._t0 >= self.MIN_LEARN_S:
+            self._pending = ((t - self._t0) / 3600, self._level0)
+        self._t0 = self._level0 = None
+
+    def learn(self, level_after: int) -> None:
+        """Llamar con el primer nivel fiable tras desconectar (ya suavizado y asentado)."""
+        if self._pending is None:
+            return
+        hours, level0 = self._pending
+        self._pending = None
+        if level_after >= 98 or level_after <= level0:
+            return              # llegó a lleno (no sabemos cuándo) o dato raro: no aprender
+        measured = (level_after - level0) / hours
+        if self.RATE_MIN <= measured <= self.RATE_MAX:
+            self.rate = 0.5 * self.rate + 0.5 * measured
+            if self.on_learn:
+                self.on_learn(self.rate)
+
+    def cancel(self) -> None:
+        """Headset apagado o receptor fuera: esta carga ya no sirve para aprender."""
+        self._t0 = self._level0 = None
+        self._pending = None
+
+    @property
+    def waiting_to_learn(self) -> bool:
+        return self._pending is not None
+
+
+CHARGE_FIRST_MAX_JUMP = 25   # 1.er % de carga: como mucho el nivel antes de conectar + esto
+CHARGE_MAX_JUMP = 15         # después, como mucho +15 entre lecturas (G HUB lee cada ~60 s)
+CHARGE_MAX_DROP = 3
+
+
+def plausible_charge_percent(pct: int, prev: Optional[int], before: Optional[int]) -> bool:
+    """¿Es creíble el % de G HUB durante la carga?
+
+    prev: último % de carga aceptado (None al empezar la carga).
+    before: nivel antes de conectar el cable (None si no se sabe).
+    Rechaza el 86 % fijo que G HUB a veces muestra al conectar.
+    """
+    if not 0 <= pct <= 100:
+        return False
+    if prev is None:
+        return before is None or before - 5 <= pct <= before + CHARGE_FIRST_MAX_JUMP
+    return prev - CHARGE_MAX_DROP <= pct <= prev + CHARGE_MAX_JUMP
+
+
 def format_remaining(seconds: Optional[float]) -> str:
     """'~45 min', '~3 h 20 min', '~14 h' o '' si no se sabe."""
     if seconds is None:
