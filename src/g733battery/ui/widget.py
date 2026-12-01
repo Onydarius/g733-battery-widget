@@ -110,6 +110,7 @@ class BatteryWidget:
         w.setdefault("size", "Normal")
         w.setdefault("compact", False)
         w.setdefault("auto", False)                  # mostrar solo con una app a pantalla completa
+        w.setdefault("audio", True)                  # indicadores de volumen y micrófono
         self.cfg = w
 
         root.title(theme.APP_TITLE)
@@ -183,6 +184,8 @@ class BatteryWidget:
                           command=self._toggle_auto)
         self._topmost_var = tk.BooleanVar(value=self.cfg["topmost"])
         m.add_checkbutton(label="Siempre encima", variable=self._topmost_var, command=self._toggle_topmost)
+        self._audio_var = tk.BooleanVar(value=self.cfg["audio"])
+        m.add_checkbutton(label="Mostrar volumen y micrófono", variable=self._audio_var, command=self._toggle_audio)
         op = tk.Menu(m, tearoff=0)
         self._alpha_var = tk.DoubleVar(value=self.cfg["alpha"])
         for a in (1.0, 0.92, 0.75, 0.5):
@@ -221,6 +224,11 @@ class BatteryWidget:
     def _toggle_topmost(self) -> None:
         self.cfg["topmost"] = self._topmost_var.get()
         self.root.attributes("-topmost", self.cfg["topmost"])
+        self.save()
+
+    def _toggle_audio(self) -> None:
+        self.cfg["audio"] = self._audio_var.get()
+        self._apply_size()          # el modo compacto cambia de ancho
         self.save()
 
     def _set_alpha(self) -> None:
@@ -273,8 +281,9 @@ class BatteryWidget:
 
     @property
     def _has_audio(self) -> bool:
+        """¿Se dibujan los indicadores de audio? (activados y con algún dato)."""
         a = self.audio
-        return a is not None and (a.volume is not None or a.mic_muted is not None)
+        return self.cfg["audio"] and a is not None and (a.volume is not None or a.mic_muted is not None)
 
     def set_audio(self, a: AudioState) -> None:
         had = self._has_audio
