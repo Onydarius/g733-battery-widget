@@ -37,6 +37,7 @@ from g733battery.device.g733 import Monitor, Status, read_ghub_battery
 from g733battery.core.alerts import AlertConfig, LowBatteryAlerts
 from g733battery.ui.alerts_window import AlertsWindow
 from g733battery.ui.history_window import HistoryWindow
+from g733battery.ui.hotkey_window import HotkeyWindow
 from g733battery.ui.winutil import GlobalHotkey, format_hotkey, toplevel_hwnd
 from g733battery.core.migration import import_data
 from g733battery.paths import (APP_NAME, CALIBRATION_FILE, DATA_DIR, FROZEN, HISTORY_FILE, PACKAGED, SETTINGS_FILE,
@@ -135,6 +136,7 @@ class TrayApp:
         self.alerts_cfg = AlertConfig.from_dict(self.settings.get("alerts"))
         self.low_alerts = LowBatteryAlerts(self.alerts_cfg)
         self._alerts_win: AlertsWindow | None = None
+        self._hotkey_win: HotkeyWindow | None = None
         self._charge_started: float | None = None
         self._last_charging: float | None = None
         self.estimator = BatteryEstimator(self.settings.get("discharge_rate"), on_learn=self._save_rate)
@@ -180,6 +182,7 @@ class TrayApp:
             item("Actualizar ahora", lambda: self.monitor.refresh.set()),
             item("Notificaciones", self._toggle("notifications"), checked=lambda _: self.settings["notifications"]),
             item("Alertas…", lambda: self._ui(self._show_alerts)),
+            item("Atajo de teclado…", lambda: self._ui(self._show_hotkey)),
             item("Guardar historial", self._toggle("history"), checked=lambda _: self.settings["history"]),
             # solo en el .exe: con el Python de Store el registro se redirige en secreto
             item("Iniciar con Windows", lambda: set_startup(not startup_enabled()),
@@ -268,7 +271,7 @@ class TrayApp:
 
     def _own_windows(self) -> list[int]:
         """HWND de nuestras ventanas (no cuentan como "juego a pantalla completa")."""
-        return [toplevel_hwnd(w.win.winfo_id()) for w in (self._history_win, self._alerts_win)
+        return [toplevel_hwnd(w.win.winfo_id()) for w in (self._history_win, self._alerts_win, self._hotkey_win)
                 if w is not None and w.alive()]
 
     def _show_alerts(self) -> None:
@@ -278,6 +281,31 @@ class TrayApp:
         self._alerts_win = AlertsWindow(self.root, self.alerts_cfg, on_save=self._save_alerts,
                                         on_test=lambda cfg: self._alarm("Prueba: así se verá el aviso de "
                                                                         "batería baja", cfg))
+
+    def _show_hotkey(self) -> None:
+        if self._hotkey_win is not None and self._hotkey_win.alive():
+            self._hotkey_win.show()
+            return
+        self._hotkey_win = HotkeyWindow(self.root, self.settings["hotkey"], on_save=self._save_hotkey)
+
+    def _save_hotkey(self, text: str) -> str | None:
+        """Cambia el atajo global. Si otra app ya lo usa, vuelve al anterior y devuelve el error."""
+        old = self.settings["hotkey"]
+        if text == old and self.hotkey.ok:
+            return None
+        self.hotkey.stop()                      # soltar el actual (o volver a registrar el mismo)
+        new = GlobalHotkey(text, lambda: self._ui(self.widget.toggle_visible))
+        new.start()
+        if new.wait_ready() is not True:
+            self.hotkey = GlobalHotkey(old, lambda: self._ui(self.widget.toggle_visible))
+            self.hotkey.start()
+            self.hotkey.wait_ready()
+            return f"{format_hotkey(text)} ya lo usa otra aplicación. Prueba con otra combinación."
+        self.hotkey = new
+        self.settings["hotkey"] = text
+        save_settings(self.settings)
+        self.icon.update_menu()                 # el menú muestra el atajo junto a "Mostrar widget"
+        return None
 
     def _save_alerts(self, cfg: AlertConfig) -> None:
         self.alerts_cfg = cfg
@@ -536,7 +564,7 @@ class TrayApp:
         if self.hotkey.wait_ready() is False:
             self.root.after(3000, lambda: self._notify(
                 f"No se pudo registrar el atajo {format_hotkey(self.settings['hotkey'])} "
-                "(otra app lo usa). Cámbialo en settings.json, clave \"hotkey\"."))
+                "(otra app lo usa). Cámbialo en el menú del icono: «Atajo de teclado…»."))
         if self._imported_from is not None:
             self.root.after(3000, lambda: self._notify(
                 "Se importaron tu historial, ajustes y calibración de la otra instalación de la app."))

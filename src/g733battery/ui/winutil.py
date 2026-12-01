@@ -15,7 +15,7 @@ HWND_TOPMOST = -1
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x0001, 0x0002, 0x0010
 MONITOR_DEFAULTTONEAREST = 2
 GA_ROOT = 2
-WM_HOTKEY = 0x0312
+WM_HOTKEY, WM_QUIT = 0x0312, 0x0012
 MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x8, 0x4000
 
 # ventanas del escritorio/shell que ocupan toda la pantalla pero no son un juego
@@ -120,6 +120,26 @@ def parse_hotkey(text: str) -> Optional[tuple[int, int]]:
     return mods, vk
 
 
+_TK_MODS = {"Control_L": "ctrl", "Control_R": "ctrl", "Alt_L": "alt", "Alt_R": "alt",
+            "Shift_L": "shift", "Shift_R": "shift", "Win_L": "win", "Win_R": "win"}
+
+
+def tk_modifier(keysym: str) -> Optional[str]:
+    """'Control_L' -> 'ctrl', etc.; None si la tecla no es un modificador."""
+    return _TK_MODS.get(keysym)
+
+
+def combo_from_keys(mods: Iterable[str], keysym: str) -> Optional[str]:
+    """Modificadores pulsados + tecla (keysym de Tk) -> 'ctrl+alt+b', o None si no sirve
+    como atajo (sin modificador, o tecla no admitida: solo letras, números y F1-F24)."""
+    order = [m for m in ("ctrl", "alt", "shift", "win") if m in set(mods)]
+    key = keysym.lower()
+    if not order or tk_modifier(keysym):
+        return None
+    text = "+".join([*order, key])
+    return text if parse_hotkey(text) else None
+
+
 def format_hotkey(text: str) -> str:
     return "+".join(p.strip().capitalize() if len(p.strip()) > 1 else p.strip().upper() for p in text.split("+"))
 
@@ -133,8 +153,10 @@ class GlobalHotkey(threading.Thread):
         self.callback = callback
         self.ok: Optional[bool] = None          # None = aún registrando
         self._ready = threading.Event()
+        self._tid = 0
 
     def run(self) -> None:
+        self._tid = ctypes.windll.kernel32.GetCurrentThreadId()
         parsed = parse_hotkey(self.text)
         if parsed is None or not user32.RegisterHotKey(None, 1, parsed[0] | MOD_NOREPEAT, parsed[1]):
             self.ok = False                       # formato inválido o atajo ya usado por otra app
@@ -146,6 +168,13 @@ class GlobalHotkey(threading.Thread):
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             if msg.message == WM_HOTKEY:
                 self.callback()
+        user32.UnregisterHotKey(None, 1)
+
+    def stop(self) -> None:
+        """Suelta el atajo y termina el hilo (para registrar otro)."""
+        if self.is_alive() and self._tid:
+            user32.PostThreadMessageW(self._tid, WM_QUIT, 0, 0)
+            self.join(2)
 
     def wait_ready(self, timeout: float = 2.0) -> Optional[bool]:
         self._ready.wait(timeout)

@@ -87,7 +87,8 @@ class ChargeEstimatorTests(unittest.TestCase):
         self.assertEqual(ce.estimate(0.25 * H), 60)
         ce.cancel()
         self.assertIsNone(ce.estimate(H))
-from g733battery.ui.winutil import MOD_ALT, MOD_CONTROL, MOD_SHIFT, format_hotkey, parse_hotkey  # noqa: E402
+from g733battery.ui.winutil import (MOD_ALT, MOD_CONTROL, MOD_SHIFT, GlobalHotkey,  # noqa: E402
+                                    combo_from_keys, format_hotkey, parse_hotkey)
 
 
 class ChargePercentTests(unittest.TestCase):
@@ -109,6 +110,27 @@ class ChargePercentTests(unittest.TestCase):
 
 
 class HotkeyTests(unittest.TestCase):
+    def test_combo_from_tk_keys(self):
+        self.assertEqual(combo_from_keys({"alt", "ctrl"}, "b"), "ctrl+alt+b")      # orden fijo
+        self.assertEqual(combo_from_keys({"shift", "ctrl"}, "F9"), "ctrl+shift+f9")
+        self.assertEqual(combo_from_keys({"win"}, "7"), "win+7")
+        self.assertIsNone(combo_from_keys(set(), "b"))                             # sin modificador
+        self.assertIsNone(combo_from_keys({"ctrl"}, "Control_L"))                  # solo modificadores
+        self.assertIsNone(combo_from_keys({"ctrl"}, "space"))                      # tecla no admitida
+
+    def test_release_and_register_again(self):
+        # combinación rara para no chocar con nada; registrar, soltar y volver a registrar
+        text = "ctrl+alt+shift+f23"
+        first = GlobalHotkey(text, lambda: None)
+        first.start()
+        self.assertTrue(first.wait_ready())
+        first.stop()
+        self.assertFalse(first.is_alive())
+        second = GlobalHotkey(text, lambda: None)
+        second.start()
+        self.assertTrue(second.wait_ready())
+        second.stop()
+
     def test_parse(self):
         self.assertEqual(parse_hotkey("ctrl+alt+b"), (MOD_CONTROL | MOD_ALT, ord("B")))
         self.assertEqual(parse_hotkey("Ctrl + Shift + F9"), (MOD_CONTROL | MOD_SHIFT, 0x78))
